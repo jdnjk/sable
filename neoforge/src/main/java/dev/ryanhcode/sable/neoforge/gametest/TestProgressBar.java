@@ -13,7 +13,7 @@ public class TestProgressBar {
     private long maxItems;
 
     public TestProgressBar(final PlayerList playerList) {
-        this.bossEvent = new ServerBossEvent(Component.literal("Test Progress"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
+        this.bossEvent = new ServerBossEvent(java.util.UUID.randomUUID(), Component.literal("Test Progress"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
         this.playerList = playerList;
     }
 

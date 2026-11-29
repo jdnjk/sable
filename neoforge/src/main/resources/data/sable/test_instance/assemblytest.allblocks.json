@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "function": "sable:allblocks",
+  "structure": "sable:assemblytest.allblocks",
+  "max_ticks": 30000000,
+  "required": false,
+  "manual_only": true
+}

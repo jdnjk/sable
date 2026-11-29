@@ -34,19 +34,6 @@ repositories {
         }
         filter { includeGroupAndSubgroups('org.spongepowered') }
     }
-    exclusiveContent {
-        forRepositories(
-                maven {
-                    name = 'ParchmentMC'
-                    url = 'https://maven.parchmentmc.org/'
-                },
-                maven {
-                    name = "NeoForge"
-                    url = 'https://maven.neoforged.net/releases'
-                }
-        )
-        filter { includeGroup('org.parchmentmc.data') }
-    }
     maven {
         name = 'BlameJared'
         url = 'https://maven.blamejared.com'
@@ -114,13 +101,27 @@ dependencies {
     compileOnly "net.caffeinemc:sodium-neoforge-mod:$sodium_version"
     compileOnly "maven.modrinth:iris:$iris_version"
     //compileOnly "maven.modrinth:distanthorizons:$distant_horizons_version"
-    //compileOnly("cc.tweaked:cc-tweaked-$minecraft_version-forge:$cc_tweaked_version")
+    compileOnly("maven.modrinth:cc-tweaked:${project.name == 'fabric' ? '6Vr5Iwam' : 'dNPuF2s9'}") { transitive = false }
     //compileOnly("io.github.mortuusars.exposure:exposure-${minecraft_version}-neoforge:${exposure_version}") { transitive = false }
-    //compileOnly("maven.modrinth:jade:${project.jade_version}+neoforge") { transitive = false }
+    compileOnly("maven.modrinth:jade:${jade_version}+${project.name == 'fabric' ? 'fabric' : 'neoforge'}") { transitive = false }
     //compileOnly("maven.modrinth:jade-addons-forge:${project.jade_addons_version}+neoforge") { transitive = false }
     //compileOnly("maven.modrinth:moonlight:${project.moonlight_version}-neoforge")
     //compileOnly("curse.maven:vista-1368607:$vista_version")
-    //compileOnly("maven.modrinth:shoulder-surfing-reloaded:${minecraft_version}-${project.shouldersurfing_version}+neoforge") { transitive = false }
+    compileOnly("maven.modrinth:shoulder-surfing-reloaded:${minecraft_version}-${shouldersurfing_version}+${project.name == 'fabric' ? 'fabric' : 'neoforge'}") { transitive = false }
+}
+
+// These integrations target mods that have not published 26.3 binaries.
+// Keep their source in the tree, but don't register mixins that are not built.
+def unavailableIntegrations = ['exposure', 'jadeaddons', 'vista']
+if (project.name == 'neoforge') {
+    unavailableIntegrations += ['backpacks', 'create', 'flywheel', 'pmweather']
+}
+def unavailableSources = unavailableIntegrations.collect { "**/compatibility/$it/**" }
+if (project.name == 'neoforge') {
+    unavailableSources += ['**/AbstractBellBlockCallback.java', '**/BeltBlockCallback.java']
+}
+tasks.withType(JavaCompile).configureEach {
+    exclude unavailableSources
 }
 
 sourcesJar {
@@ -182,6 +183,12 @@ processResources {
 
     filesMatching(['pack.mcmeta', 'fabric.mod.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml', '*.mixins.json']) {
         expand expandProps
+    }
+    filesMatching(['sable.mixins.json', 'sable-neoforge.mixins.json']) {
+        filter { line ->
+            def name = line.trim()
+            unavailableIntegrations.any { name.startsWith("\"compatibility.${it}.") } ? null : line
+        }
     }
     inputs.properties(expandProps)
 }

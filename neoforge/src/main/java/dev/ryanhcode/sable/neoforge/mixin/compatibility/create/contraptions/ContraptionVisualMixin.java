@@ -55,7 +55,7 @@ public abstract class ContraptionVisualMixin extends AbstractEntityVisual<Abstra
         final int plotX = (chunkPos.x >> container.getLogPlotSize()) - container.getOrigin().x;
         final int plotZ = (chunkPos.z >> container.getLogPlotSize()) - container.getOrigin().y;
 
-        final FlywheelCompatNeoForge.SubLevelFlwRenderState state = FlywheelCompatNeoForge.getInfo(ChunkPos.asLong(plotX, plotZ));
+        final FlywheelCompatNeoForge.SubLevelFlwRenderState state = FlywheelCompatNeoForge.getInfo(ChunkPos.pack(plotX, plotZ));
 
         if (state == null) return;
 

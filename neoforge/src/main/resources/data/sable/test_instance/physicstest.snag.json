@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "function": "sable:snag",
+  "structure": "sable:physicstest.snag",
+  "max_ticks": 100,
+  "required": false,
+  "max_attempts": 10,
+  "required_successes": 10
+}

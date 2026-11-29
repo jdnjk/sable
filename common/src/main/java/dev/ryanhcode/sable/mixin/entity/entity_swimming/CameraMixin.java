@@ -1,15 +1,14 @@
 package dev.ryanhcode.sable.mixin.entity.entity_swimming;
 
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -32,22 +31,22 @@ public abstract class CameraMixin {
     private Vec3 position;
 
     @Shadow
-    private BlockGetter level;
+    private Level level;
 
-    @Shadow public abstract Camera.NearPlane getNearPlane();
+    @Shadow public abstract Camera.NearPlane getNearPlane(float fov);
 
     @Inject(method = "getFluidInCamera", at = @At("RETURN"), cancellable = true)
     public void sable$getFluidInCamera(final CallbackInfoReturnable<FogType> cir) {
-        if (cir.getReturnValue() == FogType.NONE) {
+        if (this.level != null && cir.getReturnValue() == FogType.NONE) {
             final BoundingBox3d bounds = new BoundingBox3d(this.position.x - 0.5, this.position.y - 0.5, this.position.z - 0.5,
                     this.position.x + 0.5, this.position.y + 0.5, this.position.z + 0.5);
 
-            final Iterable<SubLevel> intersecting = Sable.HELPER.getAllIntersecting((Level) this.level, bounds);
+            final Iterable<SubLevel> intersecting = Sable.HELPER.getAllIntersecting(this.level, bounds);
 
             for (final SubLevel subLevel : intersecting) {
                 final FogType fogType = this.sable$getFluidInCameraAt(((ClientSubLevel) subLevel).renderPose());
 
-                if (fogType != null) {
+                if (fogType != FogType.NONE) {
                     cir.setReturnValue(fogType);
                     return;
                 }
@@ -61,10 +60,10 @@ public abstract class CameraMixin {
         final BlockPos localBlockPosition = BlockPos.containing(localPosition);
 
         final FluidState fluidState = this.level.getFluidState(localBlockPosition);
-        if (fluidState.is(FluidTags.WATER) && localPosition.y < (double) ((float) localBlockPosition.getY() + fluidState.getHeight(this.level, localBlockPosition))) {
+        if (fluidState.is(FluidTags.WATER) && localPosition.y < localBlockPosition.getY() + fluidState.getHeightForCamera(this.level, localBlockPosition)) {
             return FogType.WATER;
         } else {
-            final Camera.NearPlane nearPlane = this.getNearPlane();
+            final Camera.NearPlane nearPlane = this.getNearPlane(Minecraft.getInstance().options.fov().get());
 
             for (final Vec3 planeDir : Arrays.asList(nearPlane.getPointOnPlane(0, 0), nearPlane.getTopLeft(), nearPlane.getTopRight(), nearPlane.getBottomLeft(), nearPlane.getBottomRight())) {
                 final Vec3 localPos = pose.transformPositionInverse(this.position.add(planeDir));
@@ -72,7 +71,7 @@ public abstract class CameraMixin {
                 final BlockPos blockPos = BlockPos.containing(localPos);
                 final FluidState fluidState2 = this.level.getFluidState(blockPos);
                 if (fluidState2.is(FluidTags.LAVA)) {
-                    if (localPos.y <= (double) (fluidState2.getHeight(this.level, blockPos) + (float) blockPos.getY())) {
+                    if (localPos.y <= fluidState2.getHeightForCamera(this.level, blockPos) + blockPos.getY()) {
                         return FogType.LAVA;
                     }
                 } else {

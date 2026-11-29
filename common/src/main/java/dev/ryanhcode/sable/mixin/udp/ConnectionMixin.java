@@ -2,19 +2,17 @@ package dev.ryanhcode.sable.mixin.udp;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.SableClient;
 import dev.ryanhcode.sable.mixinterface.udp.ConnectionExtension;
 import dev.ryanhcode.sable.network.udp.SableUDPPacket;
+import dev.ryanhcode.sable.network.udp.SableUDPTransport;
 import dev.ryanhcode.sable.network.udp.handler.SableUDPChannelHandlerClient;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.*;
-import io.netty.channel.epoll.Epoll;
-import io.netty.channel.epoll.EpollDatagramChannel;
 import io.netty.channel.local.LocalChannel;
-import io.netty.channel.socket.nio.NioDatagramChannel;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.network.EventLoopGroupHolder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -58,23 +56,11 @@ public abstract class ConnectionMixin implements ConnectionExtension {
     }
 
     @Inject(method = "connect", at = @At("TAIL"))
-    private static void sable$connect(final InetSocketAddress inetSocketAddress, final boolean bl, final Connection connection, final CallbackInfoReturnable<ChannelFuture> cir) {
-        final boolean useNativeTransport = SableClient.useNativeTransport();
-
-        final Class<? extends Channel> channelClass;
-        final EventLoopGroup eventLoopGroup;
-
-        if (Epoll.isAvailable() && useNativeTransport) {
-            channelClass = EpollDatagramChannel.class;
-            eventLoopGroup = Connection.NETWORK_EPOLL_WORKER_GROUP.get();
-        } else {
-            channelClass = NioDatagramChannel.class;
-            eventLoopGroup = Connection.NETWORK_WORKER_GROUP.get();
-        }
+    private static void sable$connect(final InetSocketAddress inetSocketAddress, final EventLoopGroupHolder transport, final Connection connection, final CallbackInfoReturnable<ChannelFuture> cir) {
 
         Sable.LOGGER.info("Starting remote client UDP channel future");
 
-        final ChannelFuture channelFuture = new Bootstrap().group(eventLoopGroup).handler(new ChannelInitializer<>() {
+        final ChannelFuture channelFuture = new Bootstrap().group(transport.eventLoopGroup()).handler(new ChannelInitializer<>() {
                     @Override
                     protected void initChannel(final Channel channel) {
                         channel.config().setOption(ChannelOption.SO_KEEPALIVE, true);
@@ -82,7 +68,7 @@ public abstract class ConnectionMixin implements ConnectionExtension {
                         sable$setupChannel(channel, connection);
                     }
                 })
-                .channel(channelClass)
+                .channel(SableUDPTransport.datagramChannel(transport))
                 .connect(inetSocketAddress.getAddress(), inetSocketAddress.getPort());
 
         channelFuture.syncUninterruptibly();
@@ -92,7 +78,7 @@ public abstract class ConnectionMixin implements ConnectionExtension {
     private static void sable$connectToLocalServer(final SocketAddress socketAddress, final CallbackInfoReturnable<Connection> cir, @Local final Connection connection) {
         Sable.LOGGER.info("Starting local client UDP channel future");
 
-        final ChannelFuture channelFuture = new Bootstrap().group(Connection.LOCAL_WORKER_GROUP.get()).handler(new ChannelInitializer<>() {
+        final ChannelFuture channelFuture = new Bootstrap().group(EventLoopGroupHolder.local().eventLoopGroup()).handler(new ChannelInitializer<>() {
             @Override
             protected void initChannel(final Channel channel) {
                 SableUDPPacket.configureInMemoryPipeline(channel.pipeline(), PacketFlow.CLIENTBOUND);

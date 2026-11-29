@@ -8,6 +8,7 @@ import net.minecraft.CrashReportCategory;
 import net.minecraft.ReportedException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.InsideBlockEffectApplier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -16,6 +17,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.List;
 
 @Mixin(Entity.class)
 public abstract class EntityMixin {
@@ -32,8 +35,9 @@ public abstract class EntityMixin {
     @Shadow
     protected abstract void onInsideBlock(BlockState blockState);
 
-    @Inject(method = "checkInsideBlocks", at = @At("TAIL"))
-    protected void checkInsideBlocks(final CallbackInfo ci) {
+    @Inject(method = "checkInsideBlocks(Ljava/util/List;Lnet/minecraft/world/entity/InsideBlockEffectApplier$StepBasedCollector;)V", at = @At("TAIL"))
+    private void sable$checkPlotBlocks(final List<?> movements, final InsideBlockEffectApplier.StepBasedCollector effects, final CallbackInfo ci) {
+        final Entity entity = (Entity) (Object) this;
         final AABB bounds = this.getBoundingBox();
 
         final BoundingBox3d localBounds = new BoundingBox3d(bounds);
@@ -57,8 +61,10 @@ public abstract class EntityMixin {
                             final BlockState blockState = this.level.getBlockState(mutableBlockPos);
 
                             try {
-                                blockState.entityInside(this.level, mutableBlockPos, (Entity) (Object) this);
-                                this.onInsideBlock(blockState);
+                                if (!blockState.isAir() && !blockState.getEntityInsideCollisionShape(this.level, mutableBlockPos, entity).isEmpty()) {
+                                    blockState.entityInside(this.level, mutableBlockPos, entity, effects, true);
+                                    this.onInsideBlock(blockState);
+                                }
                             } catch (final Throwable var12) {
                                 final CrashReport crashReport = CrashReport.forThrowable(var12, "Colliding entity with block");
                                 final CrashReportCategory crashReportCategory = crashReport.addCategory("Block being collided with");

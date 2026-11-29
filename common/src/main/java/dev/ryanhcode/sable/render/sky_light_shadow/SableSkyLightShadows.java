@@ -1,114 +1,147 @@
 package dev.ryanhcode.sable.render.sky_light_shadow;
 
-import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.shaders.Uniform;
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.UniformType;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.companion.math.JOMLConversion;
-import foundry.veil.api.client.render.MatrixStack;
-import foundry.veil.api.client.render.VeilLevelPerspectiveRenderer;
-import foundry.veil.api.client.render.VeilRenderSystem;
+import dev.ryanhcode.sable.compatibility.SableIrisCompat;
+import dev.ryanhcode.sable.sublevel.render.SubLevelRenderer;
 import foundry.veil.api.client.render.framebuffer.AdvancedFbo;
-import foundry.veil.api.event.VeilRenderLevelStageEvent;
-import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
+import foundry.veil.impl.client.render.vertex.MeshRenderTypeDraw;
+import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
-import org.joml.Quaternionf;
-import org.joml.Vector3d;
-import org.lwjgl.opengl.GL30;
+import org.lwjgl.system.MemoryStack;
 
-public class SableSkyLightShadows {
+import java.util.IdentityHashMap;
+import java.util.Map;
 
-    public static final float SHADOW_VOLUME_SIZE = 256f / 2f;
+/** A top-down depth pass of plot geometry; the main view samples it when computing skylight. */
+public final class SableSkyLightShadows {
+    public static final SableSkyLightShadows INSTANCE = new SableSkyLightShadows();
+    private static final int RESOLUTION = 1024;
+    private static final float RADIUS = 128.0f;
+    private static final String SHADOW_PROJECTION = "SableShadowProjection";
+    private static final String SHADOW_SAMPLER = "SableShadowSampler";
+    private static final BindGroupLayout SHADOW_LAYOUT = BindGroupLayout.builder()
+            .withUniform(SHADOW_PROJECTION, UniformType.UNIFORM_BUFFER)
+            .withUniform(SHADOW_SAMPLER, UniformType.COMBINED_IMAGE_SAMPLER).build();
+    private static final RenderPipeline SOLID = depthPipeline(ChunkSectionLayer.SOLID, 0);
+    private static final RenderPipeline CUTOUT = depthPipeline(ChunkSectionLayer.CUTOUT, 0.5f);
+    private static final RenderPipeline TRANSLUCENT = depthPipeline(ChunkSectionLayer.TRANSLUCENT, 0.1f);
+    private static volatile boolean enabled;
 
-    private static final ResourceLocation FRAMEBUFFER_NAME = Sable.sablePath("sub_level_shadow");
-    private static final Matrix4f PROJECTION_MAT = new Matrix4f();
-    private static final Vector3d SHADOW_CAMERA_POSITION = new Vector3d();
-    private static final Quaternionf SHADOW_CAMERA_ORIENTATION = new Quaternionf();
+    private final Map<RenderPipeline, RenderPipeline> litPipelines = new IdentityHashMap<>();
+    private final Map<RenderPipeline, RenderPipeline> sodiumPipelines = new IdentityHashMap<>();
+    private AdvancedFbo shadowMap;
+    private GpuBufferSlice shadowProjection;
 
-    private static boolean isRenderingShadowMap = false;
-    private static boolean isEnabled = false;
+    private SableSkyLightShadows() {}
 
     public static boolean isEnabled() {
-        return isEnabled;
+        return enabled;
     }
 
-    public static void setIsEnabled(final boolean isEnabled) {
-        SableSkyLightShadows.isEnabled = isEnabled;
+    public static void setIsEnabled(final boolean enabled) {
+        SableSkyLightShadows.enabled = enabled;
     }
 
-    public static void renderShadowMap(final VeilRenderLevelStageEvent.Stage stage, final LevelRenderer levelRenderer, final MultiBufferSource.BufferSource bufferSource, final MatrixStack matrixStack, final Matrix4fc frustumMatrix, final Matrix4fc projectionMatrix, final int renderTick, final DeltaTracker deltaTracker, final Camera camera, final Frustum frustum) {
-        if (!SableSkyLightShadows.isEnabled()) {
+    public void prepare(final SubLevelRenderer terrain, final CameraRenderState camera, final GpuTextureView atlas) {
+        this.shadowProjection = null;
+        if (!enabled || !terrain.hasShadowCasters()) {
+            if (!enabled) {
+                this.reset();
+            }
             return;
         }
-        if (VeilLevelPerspectiveRenderer.isRenderingPerspective()) {
-            return;
+        if (this.shadowMap == null) {
+            this.shadowMap = AdvancedFbo.withSize(RESOLUTION, RESOLUTION).setDepthTextureBuffer().build(true);
         }
-        if (stage != VeilRenderLevelStageEvent.Stage.AFTER_LEVEL) {
-            return;
+        final Matrix4f projection = new Matrix4f().setOrtho(-RADIUS, RADIUS, -RADIUS, RADIUS, RADIUS * 2, 0.5f, true)
+                .rotateX((float) (Math.PI / 2)).translate(0, -RADIUS, 0)
+                .mul(new Matrix4f(camera.viewRotationMatrix).invert());
+        final var device = RenderSystem.getDevice();
+        final var alignment = device.getDeviceInfo().limits().minUniformOffsetAlignment();
+        try (final MemoryStack stack = MemoryStack.stackPush()) {
+            final var data = Std140Builder.onStack(stack, RenderSystem.PROJECTION_MATRIX_UBO_SIZE).putMat4f(projection).get();
+            this.shadowProjection = device.createCommandEncoder().transientMemory().uploadGpu(data, alignment, GpuBuffer.USAGE_UNIFORM);
         }
-
-        final AdvancedFbo fbo = getShadowsFramebuffer();
-
-
-        if (fbo != null) {
-            fbo.bind(true);
-            GL30.glClearColor(1.0f, 1.0f, 1.0f, 0.0f);
-            fbo.clear();
-
-            final Minecraft client = Minecraft.getInstance();
-            final Level level = client.level;
-            final Window window = client.getWindow();
-
-            final Matrix4f modelView = new Matrix4f();
-            PROJECTION_MAT.identity().ortho(-SHADOW_VOLUME_SIZE, SHADOW_VOLUME_SIZE, -SHADOW_VOLUME_SIZE, SHADOW_VOLUME_SIZE, 0.5f, SHADOW_VOLUME_SIZE);
-
-            // account for the smaller screen size
-            final Vec3 cameraPosition = camera.getPosition();
-            final Vec3 shadowCameraPosition = new Vec3(cameraPosition.x, cameraPosition.y + SHADOW_VOLUME_SIZE / 2.0f, cameraPosition.z);
-
-            JOMLConversion.toJOML(shadowCameraPosition, SHADOW_CAMERA_POSITION);
-            SHADOW_CAMERA_POSITION.set(Math.floor(SHADOW_CAMERA_POSITION.x), SHADOW_CAMERA_POSITION.y, Math.floor(SHADOW_CAMERA_POSITION.z));
-            isRenderingShadowMap = true;
-            VeilLevelPerspectiveRenderer.render(fbo, modelView, PROJECTION_MAT, SHADOW_CAMERA_POSITION, SHADOW_CAMERA_ORIENTATION.identity().rotateX((float) (Math.PI / 2)), SHADOW_VOLUME_SIZE / 16f, deltaTracker, false);
-            isRenderingShadowMap = false;
+        try (final RenderPass pass = this.shadowMap.createRenderPass("Sable skylight shadows", null, 0.0)) {
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("Projection", this.shadowProjection);
+            terrain.drawShadow(pass, atlas, SOLID, CUTOUT, TRANSLUCENT);
         }
     }
 
-    public static @Nullable AdvancedFbo getShadowsFramebuffer() {
-        return VeilRenderSystem.renderer().getFramebufferManager().getFramebuffer(FRAMEBUFFER_NAME);
+    private boolean bindShadow(final RenderPipeline pipeline, final RenderPass pass) {
+        if (this.shadowProjection == null || pipeline.getShaderDefines().flags().contains("OIT_ALPHA_ONLY") || SableIrisCompat.isShaderPackInUse()) {
+            return false;
+        }
+        pass.setUniform(SHADOW_PROJECTION, this.shadowProjection);
+        pass.setUniform(SHADOW_SAMPLER, this.shadowMap.getDepthTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+        return true;
     }
 
-    public static boolean renderingShadowMap() {
-        return isRenderingShadowMap;
+    /**
+     * Derives a Sodium terrain pipeline that keeps Sodium's shaders, with the {@code SABLE_SKY_SHADOW} code that
+     * {@code SodiumShaderPatcher} adds to them enabled.
+     */
+    public RenderPipeline sodiumLitPipeline(final RenderPipeline pipeline, final RenderPass pass) {
+        if (!this.bindShadow(pipeline, pass)) {
+            return pipeline;
+        }
+        return this.sodiumPipelines.computeIfAbsent(pipeline, source -> RenderPipeline.builder(MeshRenderTypeDraw.copyState(source))
+                .withLocation(Sable.sablePath("pipeline/skylight/sodium/" + source.getLocation().getPath()))
+                .withShaderDefine("SABLE_SKY_SHADOW")
+                .withBindGroupLayout(SHADOW_LAYOUT)
+                .build());
     }
 
-    public static void bindShadowMapTexture(final ShaderInstance shader) {
-        if (!SableSkyLightShadows.isEnabled()) {
-            return;
+    public RenderPipeline litPipeline(final RenderPipeline pipeline, final RenderPass pass) {
+        if (!this.bindShadow(pipeline, pass)) {
+            return pipeline;
         }
+        return this.litPipelines.computeIfAbsent(pipeline, source -> RenderPipeline.builder(MeshRenderTypeDraw.copyState(source))
+                .withLocation(Sable.sablePath("pipeline/skylight/" + source.getLocation().getPath()))
+                .withVertexShader(Sable.sablePath("core/plot_terrain"))
+                .withShaderDefine("SABLE_SKY_SHADOW")
+                .withBindGroupLayout(SHADOW_LAYOUT)
+                .build());
+    }
 
-        final Uniform volumeSizeUniform = shader.getUniform(SableDynamicSkyLightShadowPreProcessor.SHADOW_VOLUME_SIZE_UNIFORM);
-        if (volumeSizeUniform != null) {
-            volumeSizeUniform.set(SableSkyLightShadows.SHADOW_VOLUME_SIZE);
+    private static RenderPipeline depthPipeline(final ChunkSectionLayer layer, final float alphaCutout) {
+        final var builder = RenderPipeline.builder().withLocation(Sable.sablePath("pipeline/shadow/" + layer.label()))
+                .withVertexShader(Sable.sablePath("core/plot_terrain"))
+                .withFragmentShader(Sable.sablePath("core/plot_shadow"))
+                .withShaderDefine("SABLE_SHADOW_MAP")
+                .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                .withBindGroupLayout(BindGroupLayouts.GLOBALS)
+                .withBindGroupLayout(BindGroupLayouts.TERRAIN_INFO)
+                .withBindGroupLayout(BindGroupLayouts.CHUNK_SECTION)
+                .withVertexBinding(0, layer.vertexFormat()).withPrimitiveTopology(PrimitiveTopology.QUADS)
+                .withDepthStencilState(DepthStencilState.DEFAULT).withCull(false);
+        if (alphaCutout != 0) {
+            builder.withShaderDefine("ALPHA_CUTOUT", alphaCutout).withBindGroupLayout(BindGroupLayouts.SAMPLER0);
         }
+        return builder.build();
+    }
 
-        final Uniform offsetUniform = shader.getUniform(SableDynamicSkyLightShadowPreProcessor.SHADOW_ORIGIN_UNIFORM);
-        if (offsetUniform != null) {
-            final Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-            offsetUniform.set((float) (SHADOW_CAMERA_POSITION.x - camera.x), (float) (SHADOW_CAMERA_POSITION.y - camera.y), (float) (SHADOW_CAMERA_POSITION.z - camera.z));
+    public void reset() {
+        this.shadowProjection = null;
+        if (this.shadowMap != null) {
+            this.shadowMap.free();
+            this.shadowMap = null;
         }
-
-        final AdvancedFbo fbo = getShadowsFramebuffer();
-        shader.setSampler(SableDynamicSkyLightShadowPreProcessor.SAMPLER_NAME, fbo.getDepthTextureAttachment());
     }
 }

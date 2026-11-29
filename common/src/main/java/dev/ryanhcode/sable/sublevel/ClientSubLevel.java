@@ -12,7 +12,7 @@ import dev.ryanhcode.sable.network.client.SubLevelSnapshotInterpolator;
 import dev.ryanhcode.sable.sublevel.plot.ClientLevelPlot;
 import dev.ryanhcode.sable.sublevel.plot.LevelPlot;
 import dev.ryanhcode.sable.sublevel.render.SubLevelRenderData;
-import dev.ryanhcode.sable.sublevel.render.dispatcher.SubLevelRenderDispatcher;
+import dev.ryanhcode.sable.sublevel.render.vanilla.VanillaChunkedSubLevelRenderData;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.ReportedException;
@@ -230,7 +230,9 @@ public class ClientSubLevel extends SubLevel implements ClientSubLevelAccess {
      */
     @Override
     public void onPlotBoundsChanged() {
-        this.renderData = SubLevelRenderDispatcher.get().resize(this, this.renderData);
+        if (this.renderData instanceof final VanillaChunkedSubLevelRenderData data) {
+            data.resize();
+        }
     }
 
     @Override
@@ -253,11 +255,11 @@ public class ClientSubLevel extends SubLevel implements ClientSubLevelAccess {
             if (this.renderData != null) {
                 this.renderData.close();
             }
-            this.renderData = SubLevelRenderDispatcher.get().createRenderData(this);
+            this.renderData = new VanillaChunkedSubLevelRenderData(this);
         } catch (final Throwable t) {
             final CrashReport crashreport = CrashReport.forThrowable(t, "Updating render data");
             final CrashReportCategory crashreportcategory = crashreport.addCategory("Render Dispatcher");
-            crashreportcategory.setDetail("Class", () -> SubLevelRenderDispatcher.get().getClass().getName());
+            crashreportcategory.setDetail("Plot", () -> this.getPlot().toString());
             throw new ReportedException(crashreport);
         }
     }
@@ -297,7 +299,7 @@ public class ClientSubLevel extends SubLevel implements ClientSubLevelAccess {
      */
     @Override
     public Pose3dc renderPose() {
-        final float pt = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+        final float pt = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
 
         if (this.lastRenderPosePartialTick == pt) {
             return this.renderPose;

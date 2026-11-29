@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "function": "sable:continuouscollision",
+  "structure": "sable:physicstest.continuouscollision",
+  "max_ticks": 100,
+  "required": true
+}

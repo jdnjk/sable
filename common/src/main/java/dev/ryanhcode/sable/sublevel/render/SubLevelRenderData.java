@@ -2,9 +2,9 @@ package dev.ryanhcode.sable.sublevel.render;
 
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
-import net.minecraft.client.Camera;
 import net.minecraft.client.PrioritizeChunkUpdates;
 import net.minecraft.client.renderer.chunk.RenderRegionCache;
+import net.minecraft.world.phys.Vec3;
 import org.joml.*;
 
 import java.io.Closeable;
@@ -44,9 +44,9 @@ public interface SubLevelRenderData extends Closeable {
      *
      * @param chunkUpdates      The chunk update mode
      * @param renderRegionCache The render region cache instance for compiling sections
-     * @param camera            The camera instance
+     * @param cameraPosition    The camera position in the parent level
      */
-    void compileSections(PrioritizeChunkUpdates chunkUpdates, final RenderRegionCache renderRegionCache, Camera camera);
+    void compileSections(PrioritizeChunkUpdates chunkUpdates, RenderRegionCache renderRegionCache, Vec3 cameraPosition);
 
     int getVisibleSectionCount();
 

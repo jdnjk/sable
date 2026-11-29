@@ -7,8 +7,9 @@ import dev.ryanhcode.sable.network.packets.tcp.ServerboundGizmoMoveSubLevelPacke
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import foundry.veil.api.network.VeilPacketManager;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -26,31 +27,33 @@ public class GizmoScreen extends Screen {
     }
 
     @Override
-    public void render(final GuiGraphics guiGraphics, final int i, final int j, final float f) {
-//        super.render(guiGraphics, i, j, f);
+    public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float partialTick) {
+        // The gizmo overlay is drawn in the world; this screen only captures pointer input.
     }
 
     @Override
-    public boolean mouseClicked(final double d, final double e, final int i) {
+    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
         final SableClientGizmoHandler gizmoHandler = SableClient.GIZMO_HANDLER;
         if (gizmoHandler.getSelection() != null) {
             this.activeSelection = gizmoHandler.getSelection();
             this.dragging = true;
+            return true;
         }
 
-        return super.mouseClicked(d, e, i);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseReleased(final double d, final double e, final int i) {
+    public boolean mouseReleased(final MouseButtonEvent event) {
+        final boolean wasDragging = this.dragging;
         this.dragging = false;
         this.activeSelection = null;
 
-        return super.mouseReleased(d, e, i);
+        return wasDragging || super.mouseReleased(event);
     }
 
     @Override
-    public boolean mouseDragged(final double x, final double y, final int i, final double f, final double g) {
+    public boolean mouseDragged(final MouseButtonEvent event, final double deltaX, final double deltaY) {
         final SableClientGizmoHandler gizmoHandler = SableClient.GIZMO_HANDLER;
 
         if (this.dragging) {
@@ -63,18 +66,18 @@ public class GizmoScreen extends Screen {
             final SubLevel subLevel = container.getSubLevel(subLevelID);
             if (subLevel == null) {
                 this.cancel();
-                return super.mouseDragged(x, y, i, f, g);
+                return super.mouseDragged(event, deltaX, deltaY);
             }
 
             final int ordinal = (this.activeSelection.axis().ordinal() + 1) % 3;
             final Direction.Axis axis = Direction.Axis.VALUES[ordinal];
 
-            final Vector3d dragNormal = JOMLConversion.atLowerCornerOf(Direction.get(Direction.AxisDirection.POSITIVE, this.activeSelection.axis()).getNormal());
+            final Vector3d dragNormal = JOMLConversion.atLowerCornerOf(Direction.get(Direction.AxisDirection.POSITIVE, this.activeSelection.axis()).getUnitVec3i());
 
             final Vector3d pos = JOMLConversion.toJOML(minecraft.player.getEyePosition());
             final Vector3d relativePos = new Vector3d(pos).sub(subLevel.logicalPose().position());
 
-            final Vector3d planeNormal = JOMLConversion.atLowerCornerOf(Direction.get(Direction.AxisDirection.POSITIVE, axis).getNormal());
+            final Vector3d planeNormal = JOMLConversion.atLowerCornerOf(Direction.get(Direction.AxisDirection.POSITIVE, axis).getUnitVec3i());
             if (relativePos.dot(planeNormal) < 0.0) {
                 planeNormal.negate();
             }
@@ -97,9 +100,10 @@ public class GizmoScreen extends Screen {
 
                 VeilPacketManager.server().sendPacket(new ServerboundGizmoMoveSubLevelPacket(this.activeSelection.subLevel(), subLevelPos));
             }
+            return true;
         }
 
-        return super.mouseDragged(x, y, i, f, g);
+        return super.mouseDragged(event, deltaX, deltaY);
     }
 
     @Override

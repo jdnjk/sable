@@ -2,16 +2,18 @@ package dev.ryanhcode.sable.render.region;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
+import com.mojang.renderpearl.api.vertex.VertexFormat;
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import foundry.veil.api.client.render.vertex.VertexArray;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.ApiStatus;
@@ -24,48 +26,41 @@ import java.util.Collection;
 @ApiStatus.Internal
 public abstract class SimpleCulledRenderRegion {
     private Collection<BlockPos> unbuiltData;
-    private boolean built = false;
-    private VertexBuffer buffer;
+    private VertexArray buffer;
+    private GpuBufferSlice transform;
     private Vec3 origin;
 
     public SimpleCulledRenderRegion(final Collection<BlockPos> blocks) {
         this.unbuiltData = blocks;
     }
 
-    public void render(final Matrix4f modelView, final Matrix4f projectionMatrix) {
-        if (!this.built) {
+    public void prepare(final CameraRenderState camera, final float partialTick) {
+        if (this.buffer == null) {
             this.build();
         }
-
-        final ShaderInstance shader = RenderSystem.getShader();
-        assert shader != null;
 
         final Minecraft client = Minecraft.getInstance();
         final SubLevel subLevel = Sable.HELPER.getContaining(client.level, this.origin);
 
         Vec3 globalOrigin = this.origin;
-        final Quaternionf globalOrientation = new Quaternionf();
-
+        final Matrix4f modelView = new Matrix4f(camera.viewRotationMatrix);
         if (subLevel instanceof final ClientSubLevel clientSubLevel) {
-            final Pose3dc renderPose = clientSubLevel.renderPose();
+            final Pose3dc renderPose = clientSubLevel.renderPose(partialTick);
             globalOrigin = renderPose.transformPosition(globalOrigin);
-            globalOrientation.set(renderPose.orientation());
+            modelView.translate((float) (globalOrigin.x - camera.pos.x), (float) (globalOrigin.y - camera.pos.y),
+                    (float) (globalOrigin.z - camera.pos.z));
+            modelView.rotate(renderPose.orientation().get(new Quaternionf()));
+            modelView.scale((float) renderPose.scale().x(), (float) renderPose.scale().y(), (float) renderPose.scale().z());
+        } else {
+            modelView.translate((float) (globalOrigin.x - camera.pos.x), (float) (globalOrigin.y - camera.pos.y),
+                    (float) (globalOrigin.z - camera.pos.z));
         }
+        this.transform = RenderSystem.getDynamicUniforms().writeTransform(modelView);
+    }
 
-        final Vec3 relativePos = globalOrigin.subtract(client.gameRenderer.getMainCamera().getPosition());
-
-        final Matrix4f modelViewMatrix = new Matrix4f(modelView)
-                .setTranslation(0.0f, 0.0f, 0.0f)
-                .translate((float) relativePos.x, (float) relativePos.y, (float) relativePos.z)
-                .rotate(globalOrientation);
-
-        shader.setDefaultUniforms(VertexFormat.Mode.QUADS, modelViewMatrix, projectionMatrix, client.getWindow());
-        shader.apply();
-
-        this.buffer.bind();
-        this.buffer.draw();
-
-        VertexBuffer.unbind();
+    public void draw(final RenderPass pass) {
+        pass.setUniform("DynamicTransforms", this.transform);
+        this.buffer.draw(pass);
     }
 
     public void build() {
@@ -95,14 +90,13 @@ public abstract class SimpleCulledRenderRegion {
 
         builder.buildNoGreedy();
 
-        final BufferBuilder bufferBuilder = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, this.getVertexFormat());
-        builder.render(new Matrix4f(), bufferBuilder);
-
+        try (final ByteBufferBuilder bytes = new ByteBufferBuilder(1024)) {
+            final BufferBuilder vertices = new BufferBuilder(bytes, PrimitiveTopology.QUADS, this.getVertexFormat());
+            builder.render(new Matrix4f(), vertices);
+            this.buffer = VertexArray.create();
+            this.buffer.upload(vertices.buildOrThrow(), VertexArray.DrawUsage.STATIC);
+        }
         this.unbuiltData = null;
-        this.buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        this.buffer.bind();
-        this.buffer.upload(bufferBuilder.buildOrThrow());
-        this.built = true;
     }
 
     public Vec3 getOrigin() {
@@ -114,7 +108,7 @@ public abstract class SimpleCulledRenderRegion {
     public abstract VertexFormat getVertexFormat();
 
     public void free() {
-        if (this.built) {
+        if (this.buffer != null) {
             this.buffer.close();
         }
     }

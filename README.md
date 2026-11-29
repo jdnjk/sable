@@ -29,6 +29,23 @@ View the [Sable Developer Wiki](https://github.com/ryanhcode/sable/wiki) for doc
 
 Join sable zone for development discussion: https://discord.gg/pnkzu2dtVA
 
+### Minecraft 26.3 development
+
+Use JDK 25. Place the 26.3 Veil checkout in `../Veil` and the Minecraft 26.3
+Sable Companion checkout in `../sable-companion`. Gradle substitutes those
+projects for the corresponding Maven coordinates; publishing them locally is
+not required.
+
+The default checkout configures NeoForge. To check the Java sources, run
+`./gradlew :common:compileJava :neoforge:compileJava`. The Fabric build uses
+unmapped Loom and can be configured with `-PenableFabric=true`, but it needs a
+Fabric build of Veil for 26.3. The current neighboring Veil checkout only
+provides Common and NeoForge.
+
+The migration branch is not ready to run yet. The common sources still contain
+pre-26.3 rendering and optional-mod integrations; the compile command above is
+the current gate before any client or server smoke test.
+
 # Building Rust Natives
 
 1. Install Docker from https://www.docker.com/get-started/ or from your relevant package manager

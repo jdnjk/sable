@@ -1,22 +1,18 @@
 package dev.ryanhcode.sable;
 
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
-import dev.ryanhcode.sable.mixin.config.GameRendererAccessor;
 import dev.ryanhcode.sable.mixinterface.plot.SubLevelContainerHolder;
 import dev.ryanhcode.sable.render.dynamic_shade.SableDynamicDirectionalShading;
 import dev.ryanhcode.sable.render.sky_light_shadow.SableSkyLightShadows;
 import dev.ryanhcode.sable.render.water_occlusion.WaterOcclusionRenderer;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import dev.ryanhcode.sable.sublevel.render.SubLevelRenderer;
 import foundry.veil.Veil;
 import foundry.veil.api.client.render.VeilRenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.jetbrains.annotations.ApiStatus;
-
-import java.util.Arrays;
 
 public final class SableClientConfig {
 
@@ -28,7 +24,6 @@ public final class SableClientConfig {
     public static final ModConfigSpec.BooleanValue SUB_LEVEL_SKYLIGHT_SHADOWS;
     public static final ModConfigSpec.BooleanValue DEBUG_DRAW_LOADED_CHUNKS;
     public static final ModConfigSpec.DoubleValue INTERPOLATION_DELAY;
-    public static final ModConfigSpec.EnumValue<SubLevelRenderer.SelectedRenderer> SELECTED_RENDERER;
     public static final ModConfigSpec.DoubleValue ZOOM_SENSITIVITY;
 
     static {
@@ -50,11 +45,6 @@ public final class SableClientConfig {
         INTERPOLATION_DELAY = builder
                 .comment("The distance back in game-ticks that the snapshot interpolation should operate")
                 .defineInRange("sub_level_snapshot_interpolation_delay_ticks", 1.5, 0.0, 100.0);
-        SELECTED_RENDERER = builder
-                .comment("The renderer to use for sub-levels")
-                .defineEnum("sub_level_renderer", SubLevelRenderer.DEFAULT, Arrays.stream(SubLevelRenderer.SelectedRenderer.values())
-                        .filter(SubLevelRenderer.SelectedRenderer::isSupported)
-                        .toArray(SubLevelRenderer.SelectedRenderer[]::new));
         ZOOM_SENSITIVITY = builder
                 .comment("The zoom sensitivity for sub-level camera types")
                 .defineInRange("sub_level_zoom_sensitivity", 0.2, 0.0, 100.0);
@@ -86,11 +76,9 @@ public final class SableClientConfig {
             reloadShaders = true;
         }
 
-        Minecraft.getInstance().execute(() -> SubLevelRenderer.setImpl(SableClientConfig.SELECTED_RENDERER.get()));
-
         if (notify) {
             if (reloadShaders) {
-                VeilRenderSystem.renderer().getVanillaShaderCompiler().reload(((GameRendererAccessor) Minecraft.getInstance().gameRenderer).getShaders().values());
+                Minecraft.getInstance().execute(() -> Minecraft.getInstance().reloadResourcePacks());
             }
 
             if (reloadChunks) {

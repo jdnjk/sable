@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:function",
+  "environment": "minecraft:default",
+  "function": "sable:gravity",
+  "structure": "sable:physicstest.gravity",
+  "max_ticks": 100,
+  "required": false
+}

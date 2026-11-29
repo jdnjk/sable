@@ -1,16 +1,10 @@
 package dev.ryanhcode.sable.mixinterface.sublevel_render.vanilla;
 
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 public interface RenderSectionExtension {
+    @Nullable Vec3 sable$getPlotCamera();
 
-    void sable$addDirtyListener(DirtyListener listener);
-
-    void sable$setListening(boolean listening);
-
-    @FunctionalInterface
-    interface DirtyListener {
-
-        void markDirty(SectionRenderDispatcher.RenderSection section);
-    }
+    void sable$setPlotCamera(Vec3 camera);
 }

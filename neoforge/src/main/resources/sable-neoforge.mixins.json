@@ -1,16 +1,13 @@
 {
   "required": true,
   "package": "dev.ryanhcode.sable.neoforge.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "minVersion": "0.8",
   "mixinextras": {
     "minVersion": "0.5.0"
   },
   "plugin": "dev.ryanhcode.sable.plugin.SableMixinPlugin",
   "client": [
-    "block_entity_visible.LevelRendererMixin",
-    "block_outline_render.LevelRendererMixin",
-    "camera_rotation.CameraMixin",
     "compatibility.create.behaviour_compatibility.harvester_block_entity.HarvesterRendererMixin",
     "compatibility.create.belt.BeltRendererMixin",
     "compatibility.create.big_outlines_interaction.BigOutlinesMixin",
@@ -61,8 +58,6 @@
     "compatibility.flywheel.ShaderSourcesMixin",
     "compatibility.flywheel.VisualManagerImplMixin",
     "compatibility.pmweather.RadarRendererMixin",
-    "compatibility.sodiumextras.EmbyToolsMixin",
-    "dynamic_directional_shading.SectionCompilerMixin",
     "sound.MovingSoundInstanceDelegateMixin"
   ],
   "mixins": [

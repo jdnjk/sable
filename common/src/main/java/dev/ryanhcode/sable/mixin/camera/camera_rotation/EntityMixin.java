@@ -1,6 +1,6 @@
 package dev.ryanhcode.sable.mixin.camera.camera_rotation;
 
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.mixinhelpers.camera.camera_rotation.EntitySubLevelRotationHelper;
@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 import java.util.function.Function;
@@ -21,8 +22,24 @@ public abstract class EntityMixin  {
 
     @Shadow private Level level;
 
-    @ModifyReturnValue(method = "calculateViewVector", at = @At("RETURN"))
-    public Vec3 sable$calculateViewVector(final Vec3 original) {
+    /**
+     * 26.x made {@code calculateViewVector}/{@code calculateUpVector} static, so the sub-level rotation is applied
+     * at every instance call site in {@link Entity} instead of on the static helper's return value.
+     */
+    @ModifyExpressionValue(method = {"getViewVector", "getLookAngle", "getHeadLookAngle", "getHandHoldingItemAngle"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;calculateViewVector(FF)Lnet/minecraft/world/phys/Vec3;"))
+    private Vec3 sable$calculateViewVector(final Vec3 original) {
+        return this.sable$rotateBySubLevel(original);
+    }
+
+    @ModifyExpressionValue(method = "getUpVector", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;calculateUpVector(FF)Lnet/minecraft/world/phys/Vec3;"))
+    private Vec3 sable$calculateUpVector(final Vec3 original) {
+        return this.sable$rotateBySubLevel(original);
+    }
+
+    @Unique
+    private Vec3 sable$rotateBySubLevel(final Vec3 original) {
         final Function<SubLevel, Pose3dc> provider;
 
         if (this.level instanceof final LevelPoseProviderExtension levelPoseProvider) {

@@ -36,7 +36,7 @@ import java.util.Collection;
 public abstract class CameraMixin implements CameraZoomExtension {
 
     @Shadow
-    private BlockGetter level;
+    private Level level;
     @Shadow
     private Vec3 position;
     @Shadow
@@ -61,13 +61,13 @@ public abstract class CameraMixin implements CameraZoomExtension {
         this.sable$interpolatedZoom = Mth.lerp(0.725f, this.sable$interpolatedZoom, this.sable$zoomAmount);
     }
 
-    @Inject(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setPosition(DDD)V", shift = At.Shift.AFTER))
-    private void sable$setup(final BlockGetter blockGetter, final Entity entity, final boolean bl, final boolean bl2, final float f, final CallbackInfo ci) {
+    @Inject(method = "alignWithEntity", at = @At(value = "FIELD", target = "Lnet/minecraft/client/Camera;detached:Z", opcode = org.objectweb.asm.Opcodes.PUTFIELD))
+    private void sable$setup(final float partialTick, final CallbackInfo ci) {
         final Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft.options.getCameraType() == SableCameraTypes.SUB_LEVEL_VIEW || minecraft.options.getCameraType() == SableCameraTypes.SUB_LEVEL_VIEW_UNLOCKED) {
-            final Entity cameraEntity = minecraft.cameraEntity;
-            final Entity vehicle = cameraEntity.getVehicle();
+            final Entity cameraEntity = minecraft.getCameraEntity();
+            final Entity vehicle = cameraEntity == null ? null : cameraEntity.getVehicle();
 
             if (vehicle != null) {
                 final SubLevel subLevel = Sable.HELPER.getContaining(minecraft.level, vehicle.position());
@@ -84,7 +84,7 @@ public abstract class CameraMixin implements CameraZoomExtension {
     private float sable$clampZoom(final float maxZoom, final SubLevel ignoredSubLevel) {
         float zoom = maxZoom;
 
-        final float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+        final float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
 
         final Level level = this.entity.level();
         final LevelPoseProviderExtension extension = ((LevelPoseProviderExtension) this.level);
@@ -124,15 +124,15 @@ public abstract class CameraMixin implements CameraZoomExtension {
         final Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft.options.getCameraType() == SableCameraTypes.SUB_LEVEL_VIEW || minecraft.options.getCameraType() == SableCameraTypes.SUB_LEVEL_VIEW_UNLOCKED) {
-            final Entity cameraEntity = minecraft.cameraEntity;
-            final Entity vehicle = cameraEntity.getVehicle();
+            final Entity cameraEntity = minecraft.getCameraEntity();
+            final Entity vehicle = cameraEntity == null ? null : cameraEntity.getVehicle();
 
             final boolean isTypeValid = vehicle != null;
             if (isTypeValid) {
                 final SubLevel subLevel = Sable.HELPER.getContaining(minecraft.level, vehicle.position());
 
                 if (subLevel != null) {
-                    final float partialTick = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true);
+                    final float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
                     final float zoomAmount = Mth.lerp(partialTick, this.sable$lastInterpolatedZoom, this.sable$interpolatedZoom);
 
                     final BoundingBox3ic boundingBox = subLevel.getPlot().getBoundingBox();
@@ -148,7 +148,7 @@ public abstract class CameraMixin implements CameraZoomExtension {
 
         final LevelPoseProviderExtension extension = ((LevelPoseProviderExtension) minecraft.level);
         assert extension != null;
-        extension.sable$pushPoseSupplier((subLevel) -> ((ClientSubLevel) subLevel).renderPose(minecraft.getTimer().getGameTimeDeltaPartialTick(false)));
+        extension.sable$pushPoseSupplier((subLevel) -> ((ClientSubLevel) subLevel).renderPose(minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(false)));
         this.sable$pushed = true;
     }
 

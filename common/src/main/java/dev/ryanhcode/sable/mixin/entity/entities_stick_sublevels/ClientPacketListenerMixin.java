@@ -4,112 +4,149 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.mixinterface.entity.entities_stick_sublevels.EntityStickExtension;
 import dev.ryanhcode.sable.mixinterface.entity.entities_stick_sublevels.packet_mixin.PacketActuallyInSubLevelExtension;
-import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.PositionPath;
+import net.minecraft.world.entity.PositionStep;
+import net.minecraft.world.entity.Relative;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
+import java.util.Set;
+import java.util.function.UnaryOperator;
+
 @Mixin(ClientPacketListener.class)
 public abstract class ClientPacketListenerMixin {
+    @Shadow private ClientLevel level;
 
-    @Shadow
-    private ClientLevel level;
-
-    @WrapOperation(method = "handleTeleportEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpTo(DDDFFI)V"))
-    private void sable$handleTeleportEntity(final Entity instance,
-                                            final double x,
-                                            final double y,
-                                            final double z,
-                                            final float yRot,
-                                            final float xRot,
-                                            final int lerpSteps,
-                                            final Operation<Void> original,
-                                            @Local(argsOnly = true) final ClientboundTeleportEntityPacket packet) {
-        this.sable$lerp(instance, x, y, z, yRot, xRot, lerpSteps, true, packet instanceof final PacketActuallyInSubLevelExtension extension && extension.sable$isActuallyInSubLevel());
+    @WrapOperation(method = "handleTeleportEntity", at = @At(value = "INVOKE", ordinal = 1,
+            target = "Lnet/minecraft/client/multiplayer/ClientPacketListener;setValuesFromPositionPacket(Lnet/minecraft/world/entity/PositionMoveRotation;Ljava/util/Set;Lnet/minecraft/world/entity/Entity;Z)Z"))
+    private boolean sable$teleport(final PositionMoveRotation change, final Set<Relative> relatives, final Entity entity, final boolean interpolate,
+                                  final Operation<Boolean> original, @Local(argsOnly = true) final ClientboundTeleportEntityPacket packet) {
+        final var absolute = PositionMoveRotation.calculateAbsolute(PositionMoveRotation.of(entity), change, relatives);
+        final boolean inside = sable$isInside(packet);
+        final PositionPath path = this.sable$plotPath(entity, PositionPath.of(absolute.position()), inside);
+        if (path == null) {
+            entity.setDeltaMovement(absolute.deltaMovement());
+            entity.moveOrInterpolateTo(absolute.yRot(), absolute.xRot());
+            return true;
+        }
+        if (path.endPosition().equals(absolute.position())) {
+            return original.call(change, relatives, entity, interpolate);
+        }
+        final var projected = new PositionMoveRotation(path.endPosition(), absolute.deltaMovement(), absolute.yRot(), absolute.xRot());
+        return original.call(projected, Set.of(), entity, interpolate);
     }
 
-    @WrapOperation(method = "handleMoveEntity", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;lerpTo(DDDFFI)V", ordinal = 0))
-    private void sable$handleMoveEntity(final Entity instance,
-                                        final double x,
-                                        final double y,
-                                        final double z,
-                                        final float yRot,
-                                        final float xRot,
-                                        final int lerpSteps,
-                                        final Operation<Void> original,
-                                        @Local(argsOnly = true) final ClientboundMoveEntityPacket packet) {
-        this.sable$lerp(instance, x, y, z, yRot, xRot, lerpSteps, false, packet instanceof final PacketActuallyInSubLevelExtension extension && extension.sable$isActuallyInSubLevel());
+    @WrapOperation(method = "handleMoveEntity", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;moveOrInterpolateTo(Lnet/minecraft/world/entity/PositionPath;FF)V"))
+    private void sable$moveWithRotation(final Entity entity, final PositionPath path, final float yaw, final float pitch,
+                                         final Operation<Void> original, @Local(argsOnly = true) final ClientboundMoveEntityPacket packet) {
+        final PositionPath projected = this.sable$plotPath(entity, path, sable$isInside(packet));
+        if (projected != null) {
+            original.call(entity, projected, yaw, pitch);
+        } else {
+            entity.moveOrInterpolateTo(yaw, pitch);
+        }
+    }
+
+    @WrapOperation(method = "handleMoveEntity", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;moveOrInterpolateTo(Lnet/minecraft/world/entity/PositionPath;)V"))
+    private void sable$move(final Entity entity, final PositionPath path, final Operation<Void> original,
+                            @Local(argsOnly = true) final ClientboundMoveEntityPacket packet) {
+        final PositionPath projected = this.sable$plotPath(entity, path, sable$isInside(packet));
+        if (projected != null) {
+            original.call(entity, projected);
+        }
+    }
+
+    @WrapOperation(method = "handleEntityPositionSync", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;moveOrInterpolateTo(Lnet/minecraft/world/entity/PositionPath;FF)V"))
+    private void sable$sync(final Entity entity, final PositionPath path, final float yaw, final float pitch,
+                            final Operation<Void> original, @Local(argsOnly = true) final ClientboundEntityPositionSyncPacket packet) {
+        final PositionPath projected = this.sable$plotPath(entity, path, sable$isInside(packet));
+        if (projected != null) {
+            original.call(entity, projected, yaw, pitch);
+        } else {
+            entity.moveOrInterpolateTo(yaw, pitch);
+        }
+    }
+
+    @WrapOperation(method = "handleEntityPositionSync", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;snapTo(Lnet/minecraft/world/phys/Vec3;FF)V"))
+    private void sable$snap(final Entity entity, final Vec3 pos, final float yaw, final float pitch,
+                            final Operation<Void> original, @Local(argsOnly = true) final ClientboundEntityPositionSyncPacket packet) {
+        final PositionPath projected = this.sable$plotPath(entity, packet.position(), sable$isInside(packet));
+        if (projected != null) {
+            original.call(entity, projected.endPosition(), yaw, pitch);
+        } else {
+            entity.moveOrInterpolateTo(yaw, pitch);
+        }
     }
 
     @Unique
-    private void sable$lerp(final Entity entity,
-                            final double pX,
-                            final double pY,
-                            final double pZ,
-                            final float pYRot,
-                            final float pXRot,
-                            final int pLerpSteps,
-                            final boolean pTeleport,
-                            final boolean actuallyInSubLevel) {
+    private static boolean sable$isInside(final Object packet) {
+        return packet instanceof final PacketActuallyInSubLevelExtension extension && extension.sable$isActuallyInSubLevel();
+    }
+
+    @Unique
+    private PositionPath sable$plotPath(final Entity entity, final PositionPath path, final boolean inside) {
+        final Vec3 target = path.endPosition();
+        final var plot = Sable.HELPER.getContaining(this.level, target);
         final EntityStickExtension extension = (EntityStickExtension) entity;
-        Vec3 pos = new Vec3(pX, pY, pZ);
-
-        final SubLevelContainer container = SubLevelContainer.getContainer(this.level);
-        final SubLevel subLevel = Sable.HELPER.getContaining(this.level, pos);
-        final Vec3 plotPosition = extension.sable$getPlotPosition();
-
-        if (!actuallyInSubLevel && subLevel == null && container.inBounds(BlockPos.containing(pos))) {
-            return;
-        }
-
-        if (subLevel != null && !actuallyInSubLevel) {
-            if (!(entity instanceof LivingEntity)) {
-                pos = subLevel.logicalPose().transformPosition(pos);
-                entity.lerpTo(pos.x, pos.y, pos.z, pYRot, pXRot, pLerpSteps);
-                return;
-            }
-
-            if (plotPosition == null) {
-                // just jumped on a sub-level
-                extension.sable$setPlotPosition(subLevel.logicalPose().transformPositionInverse(entity.position()));
-            } else {
-                final SubLevel existingSubLevel = Sable.HELPER.getContaining(this.level, plotPosition);
-                if (existingSubLevel != null && subLevel != existingSubLevel) {
-                    final Vec3 globalPlotPos = existingSubLevel.logicalPose().transformPosition(plotPosition);
-                    extension.sable$setPlotPosition(subLevel.logicalPose().transformPositionInverse(globalPlotPos));
+        if (!inside) {
+            if (plot != null) {
+                if (!(entity instanceof LivingEntity)) {
+                    return sable$transformPath(path, plot.logicalPose()::transformPosition);
                 }
+                final Vec3 oldLocal = extension.sable$getPlotPosition();
+                if (oldLocal == null) {
+                    extension.sable$setPlotPosition(plot.logicalPose().transformPositionInverse(entity.position()));
+                } else {
+                    final var previous = Sable.HELPER.getContaining(this.level, oldLocal);
+                    if (previous != null && plot != previous) {
+                        extension.sable$setPlotPosition(plot.logicalPose().transformPositionInverse(previous.logicalPose().transformPosition(oldLocal)));
+                    }
+                }
+                extension.sable$plotLerpTo(target, Math.max(1, entity.getType().updateInterval()));
+                return null;
             }
-
-            // The X/Y/Z are unused in the instance lerpTo call. This makes sure the entity rotation is lerped
-            entity.lerpTo(pX, pY, pZ, pYRot, pXRot, pLerpSteps);
-
-            // This does a custom position lerp
-            extension.sable$plotLerpTo(pos, pLerpSteps);
-        } else {
-            final SubLevel existingSubLevel = Sable.HELPER.getContaining(this.level, entity.position());
-
-            if (subLevel != null && actuallyInSubLevel && existingSubLevel != subLevel) {
-                entity.setPos(subLevel.logicalPose().transformPositionInverse(entity.position()));
-            } else if (existingSubLevel != null && subLevel == null) {
-                entity.setPos(existingSubLevel.logicalPose().transformPosition(entity.position()));
+            final var container = SubLevelContainer.getContainer(this.level);
+            if (container != null && container.inBounds(BlockPos.containing(target))) {
+                return null;
             }
-
-            entity.lerpTo(pX, pY, pZ, pYRot, pXRot, pLerpSteps);
-            extension.sable$setPlotPosition(null);
         }
+        final var previous = Sable.HELPER.getContaining(this.level, entity.position());
+        if (inside && plot != null && previous != plot) {
+            final Vec3 world = previous == null ? entity.position() : previous.logicalPose().transformPosition(entity.position());
+            entity.setPos(plot.logicalPose().transformPositionInverse(world));
+            entity.setOldPosAndRot();
+        } else if (previous != null && plot == null) {
+            entity.setPos(previous.logicalPose().transformPosition(entity.position()));
+            entity.setOldPosAndRot();
+        }
+        extension.sable$setPlotPosition(null);
+        return path;
+    }
+
+    @Unique
+    private static PositionPath sable$transformPath(final PositionPath path, final UnaryOperator<Vec3> transform) {
+        if (path instanceof final PositionPath.Stepped stepped) {
+            return PositionPath.stepped(stepped.steps().stream().map(step -> new PositionStep(transform.apply(step.position()), step.tickOffset())).toList());
+        }
+        return PositionPath.of(transform.apply(path.endPosition()));
     }
 }

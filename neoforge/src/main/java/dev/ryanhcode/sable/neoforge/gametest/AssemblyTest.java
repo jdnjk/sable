@@ -13,7 +13,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestAssertPosException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -21,7 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -34,9 +33,9 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -45,7 +44,6 @@ import org.joml.Vector3ic;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 
-@GameTestHolder(Sable.MOD_ID)
 public final class AssemblyTest {
 
     private static final Direction[] CAPABILITY_DIRECTIONS = {
@@ -58,7 +56,6 @@ public final class AssemblyTest {
             Direction.EAST
     };
 
-    @GameTest(template = "brittlebreak")
     public static void testBrittleBreaking(final GameTestHelper helper) {
         final ServerLevel level = helper.getLevel();
         final ServerSubLevelContainer plotContainer = SubLevelContainer.getContainer(level);
@@ -68,8 +65,8 @@ public final class AssemblyTest {
 
         final SubLevelPhysicsSystem physicsSystem = plotContainer.physicsSystem();
 
-        final BlockPos min = helper.absolutePos(new BlockPos(0, 1, 0));
-        final BlockPos max = helper.absolutePos(new BlockPos(2, 3, 2));
+        final BlockPos min = SableTestHelper.absoluteBlockPos(helper, new BlockPos(0, 1, 0));
+        final BlockPos max = SableTestHelper.absoluteBlockPos(helper, new BlockPos(2, 3, 2));
         final BoundingBox3i bounds = new BoundingBox3i(
                 min.getX(), min.getY(), min.getZ(),
                 max.getX(), max.getY(), max.getZ()
@@ -100,8 +97,9 @@ public final class AssemblyTest {
                         sublevelBounds.maxY(),
                         sublevelBounds.maxZ())) {
                     final BlockState expected = expectedStates.get(i);
-                    if (!plot.getBlockState(pos).equals(expected)) {
-                        throw new GameTestAssertPosException("Expected %s".formatted(expected.getBlock().getName().getString()), pos, pos, helper.getTick());
+                    final BlockState actual = plot.getBlockState(pos);
+                    if (!actual.equals(expected)) {
+                        throw new GameTestAssertPosException(Component.literal("Expected %s, got %s".formatted(expected, actual)), pos, pos, Math.toIntExact(helper.getTick()));
                     }
                     i++;
                 }
@@ -118,16 +116,15 @@ public final class AssemblyTest {
         });
     }
 
-    @GameTest(template = "allblocks", required = false, manualOnly = true, timeoutTicks = 30_000_000)
     public static void testAllBlocks(final GameTestHelper helper) {
         final boolean failOnFirstError = false;
         final boolean fastTest = true;
-        final Set<ResourceLocation> skip = Set.of(
-                ResourceLocation.fromNamespaceAndPath("copycats", "wrapped_copycat")
+        final Set<Identifier> skip = Set.of(
+                Identifier.fromNamespaceAndPath("copycats", "wrapped_copycat")
         );
-        final Set<ResourceLocation> illegalInventories = Set.of(
-                ResourceLocation.fromNamespaceAndPath("create_new_age", "reactor_fuel_acceptor"),
-                ResourceLocation.fromNamespaceAndPath("farmersdelight", "cooking_pot") // Unsure why this failed
+        final Set<Identifier> illegalInventories = Set.of(
+                Identifier.fromNamespaceAndPath("create_new_age", "reactor_fuel_acceptor"),
+                Identifier.fromNamespaceAndPath("farmersdelight", "cooking_pot") // Unsure why this failed
         );
 
         final ServerLevel level = helper.getLevel();
@@ -139,7 +136,7 @@ public final class AssemblyTest {
         final SubLevelPhysicsSystem physicsSystem = plotContainer.physicsSystem();
         final ItemStack insertStack = new ItemStack(Items.OCELOT_SPAWN_EGG);
 
-        final BlockPos pos = helper.absolutePos(new BlockPos(2, 3, 2));
+        final BlockPos pos = SableTestHelper.absoluteBlockPos(helper, new BlockPos(2, 3, 2));
         final BlockPos onPos = pos.below();
         final Set<Block> invalidBlocks = new HashSet<>();
         final Set<Block> failures = new HashSet<>();
@@ -150,7 +147,7 @@ public final class AssemblyTest {
         long tick = 0;
         long tests = 0;
         for (final Map.Entry<ResourceKey<Block>, Block> entry : BuiltInRegistries.BLOCK.entrySet()) {
-            final ResourceLocation blockId = entry.getKey().location();
+            final Identifier blockId = entry.getKey().identifier();
             if (skip.contains(blockId)) {
                 continue;
             }
@@ -164,7 +161,7 @@ public final class AssemblyTest {
 
                 boolean hasInventory = false;
                 for (@Nullable final Direction direction : CAPABILITY_DIRECTIONS) {
-                    final IItemHandler inventory = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, level.getBlockEntity(pos), direction);
+                    final ResourceHandler<ItemResource> inventory = level.getCapability(Capabilities.Item.BLOCK, pos, state, level.getBlockEntity(pos), direction);
                     if (inventory != null) {
                         hasInventory = true;
                         break;
@@ -192,28 +189,22 @@ public final class AssemblyTest {
 
                     for (int i = 0; i < CAPABILITY_DIRECTIONS.length; i++) {
                         final Direction direction = CAPABILITY_DIRECTIONS[i];
-                        final IItemHandler inventory = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, state, level.getBlockEntity(pos), direction);
+                        final ResourceHandler<ItemResource> inventory = level.getCapability(Capabilities.Item.BLOCK, pos, state, level.getBlockEntity(pos), direction);
 
                         if (inventory != null) {
                             try {
-                                final int slots = inventory.getSlots();
-                                if (inventory instanceof final IItemHandlerModifiable modifiable) {
+                                final int slots = inventory.size();
+                                try (final var transaction = Transaction.openRoot()) {
+                                    final ItemResource resource = ItemResource.of(insertStack);
                                     for (int slot = 0; slot < slots; slot++) {
-                                        try {
-                                            modifiable.setStackInSlot(slot, insertStack.copy());
-                                        } catch (final Throwable ignored) {
-                                            inventory.insertItem(slot, insertStack.copy(), false);
-                                        }
+                                        inventory.insert(slot, resource, insertStack.getCount(), transaction);
                                     }
-                                } else {
-                                    for (int slot = 0; slot < slots; slot++) {
-                                        inventory.insertItem(slot, insertStack.copy(), false);
-                                    }
+                                    transaction.commit();
                                 }
 
                                 final NonNullList<ItemStack> list = NonNullList.withSize(slots, ItemStack.EMPTY);
                                 for (int slot = 0; slot < slots; slot++) {
-                                    list.set(slot, inventory.getStackInSlot(slot).copy());
+                                    list.set(slot, inventory.getResource(slot).toStack(inventory.getAmountAsInt(slot)));
                                 }
                                 startingInventory[i] = list;
                             } catch (final Throwable t) {
@@ -267,7 +258,7 @@ public final class AssemblyTest {
                         if (!illegalInventories.contains(blockId)) {
                             for (int i = 0; i < CAPABILITY_DIRECTIONS.length; i++) {
                                 final Direction direction = CAPABILITY_DIRECTIONS[i];
-                                final IItemHandler inventory = level.getCapability(Capabilities.ItemHandler.BLOCK, centerBlock, state, level.getBlockEntity(centerBlock), direction);
+                                final ResourceHandler<ItemResource> inventory = level.getCapability(Capabilities.Item.BLOCK, centerBlock, state, level.getBlockEntity(centerBlock), direction);
                                 final NonNullList<ItemStack> starting = startingInventory[i];
 
                                 if (inventory != null) {
@@ -277,18 +268,18 @@ public final class AssemblyTest {
                                         return;
                                     }
 
-                                    if (starting.size() != inventory.getSlots()) {
+                                    if (starting.size() != inventory.size()) {
                                         final String stateString = formatBlockState(state).getString();
-                                        helper.fail(stateString + " failed. Expected " + starting.size() + " inventory slots for face " + direction + ", found " + inventory.getSlots());
+                                        helper.fail(stateString + " failed. Expected " + starting.size() + " inventory slots for face " + direction + ", found " + inventory.size());
                                         return;
                                     }
 
                                     try {
                                         for (int slot = 0; slot < starting.size(); slot++) {
-                                            if (!ItemStack.isSameItemSameComponents(starting.get(slot), inventory.getStackInSlot(slot))) {
+                                            if (!ItemStack.matches(starting.get(slot), inventory.getResource(slot).toStack(inventory.getAmountAsInt(slot)))) {
                                                 final String stateString = formatBlockState(state).getString();
                                                 final String expectedStack = starting.get(slot).toString();
-                                                final String foundStack = inventory.getStackInSlot(slot).toString();
+                                                final String foundStack = inventory.getResource(slot).toStack(inventory.getAmountAsInt(slot)).toString();
                                                 helper.fail(stateString + " failed. Expected slot " + slot + " for face " + direction + " to be " + expectedStack + " found " + foundStack);
                                                 return;
                                             }

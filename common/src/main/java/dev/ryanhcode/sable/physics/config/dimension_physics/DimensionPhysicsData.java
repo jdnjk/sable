@@ -1,15 +1,12 @@
 package dev.ryanhcode.sable.physics.config.dimension_physics;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonElement;
-import com.mojang.serialization.DataResult;
-import com.mojang.serialization.JsonOps;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.network.packets.tcp.ClientboundDimensionPhysicsPacket;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
@@ -40,7 +37,9 @@ public class DimensionPhysicsData {
 
         if (dimensionPhysics == null) {
             dimensionPhysics = DimensionPhysics.createDefault(level);
-            DEFAULT_DIMENSION_PHYSICS_DATA.put(level.dimension(), dimensionPhysics);
+            if (DimensionPhysics.isSeaLevelAvailable(level)) {
+                DEFAULT_DIMENSION_PHYSICS_DATA.put(level.dimension(), dimensionPhysics);
+            }
         }
 
         return dimensionPhysics;
@@ -110,37 +109,24 @@ public class DimensionPhysicsData {
         return new ClientboundDimensionPhysicsPacket(DIMENSION_PHYSICS_DATA.values().stream().toList());
     }
 
-    public static class ReloadListener extends SimpleJsonResourceReloadListener {
+    public static class ReloadListener extends SimpleJsonResourceReloadListener<DimensionPhysics> {
 
-        private static final Gson GSON = new Gson();
         public static final ReloadListener INSTANCE = new ReloadListener();
 
         public static final String NAME = "dimension_physics";
-        public static final ResourceLocation ID = Sable.sablePath(NAME);
+        public static final Identifier ID = Sable.sablePath(NAME);
 
         public ReloadListener() {
-            super(ReloadListener.GSON, NAME);
+            super(DimensionPhysics.CODEC, FileToIdConverter.json(NAME));
         }
 
         @Override
-        protected void apply(final Map<ResourceLocation, JsonElement> map, final ResourceManager resourceManager, final ProfilerFiller profiler) {
+        protected void apply(final Map<Identifier, DimensionPhysics> map, final ResourceManager resourceManager, final ProfilerFiller profiler) {
             clearPhysics();
 
-            for (final Map.Entry<ResourceLocation, JsonElement> entry : map.entrySet()) {
-                try {
-                    final DataResult<DimensionPhysics> dataResult = DimensionPhysics.CODEC.parse(JsonOps.INSTANCE, entry.getValue());
-
-                    if (dataResult.error().isPresent()) {
-                        Sable.LOGGER.error(String.valueOf(dataResult.error().get()));
-                    }
-
-                    final DimensionPhysics dimensionPhysics = dataResult.getOrThrow();
-                    final ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, dimensionPhysics.dimension());
-
-                    addPhysicsWithPriority(dimension, dimensionPhysics);
-                } catch (final Exception e) {
-                    Sable.LOGGER.error("Error while loading dimension data \"{}\" : {} ", entry.getKey(), e.getMessage());
-                }
+            for (final DimensionPhysics physics : map.values()) {
+                final ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, physics.dimension());
+                addPhysicsWithPriority(dimension, physics);
             }
         }
     }

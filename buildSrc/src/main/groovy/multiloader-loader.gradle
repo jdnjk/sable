@@ -64,7 +64,7 @@ publishMods {
 
     type = STABLE
 
-    file = isFabric ? project.tasks.remapJar.archiveFile : jar.archiveFile
+    file = jar.archiveFile
     changelog = changelogFile.text
 
     version = "$project.version+mc$minecraft_version"

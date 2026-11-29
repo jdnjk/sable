@@ -47,14 +47,29 @@ public final class SableTestHelper {
         return new Vector3d(globalDirection).rotateY(getAngle(helper.getTestRotation()));
     }
 
+    /**
+     * Sable's tests were authored against the 1.21 origin, which was the structure block one block below the
+     * structure. 26.x measures relative positions from the structure's start corner instead.
+     */
+    public static BlockPos legacyOrigin(final GameTestHelper helper) {
+        return helper.testInfo.getTestOrigin().below();
+    }
+
+    /**
+     * Converts a position relative to the 1.21 structure block origin to an absolute block position.
+     */
+    public static BlockPos absoluteBlockPos(final GameTestHelper helper, final BlockPos legacyRelativePos) {
+        return helper.absolutePos(legacyRelativePos.below());
+    }
+
     public static Vector3d absolutePosition(final GameTestHelper helper, final Vector3dc localPosition) {
-        final BlockPos origin = helper.testInfo.getStructureBlockPos();
+        final BlockPos origin = legacyOrigin(helper);
         final Vector3d pos = localPosition.sub(0.5, 0.5, 0.5, new Vector3d()).rotateY(-getAngle(helper.getTestRotation()));
         return pos.add(origin.getX() + 0.5, origin.getY() + 0.5, origin.getZ() + 0.5);
     }
 
     public static Vector3d localPosition(final GameTestHelper helper, final Vector3dc globalPosition) {
-        final BlockPos origin = helper.testInfo.getStructureBlockPos();
+        final BlockPos origin = legacyOrigin(helper);
         final Vector3d pos = globalPosition.sub(origin.getX(), origin.getY(), origin.getZ(), new Vector3d());
         return pos.rotateY(getAngle(helper.getTestRotation()));
     }
@@ -83,6 +98,6 @@ public final class SableTestHelper {
     public static void removeSubLevel(final SubLevelContainer container, final ServerSubLevel subLevel) {
         final LevelPlot plot = subLevel.getPlot();
         final Vector2i origin = container.getOrigin();
-        container.removeSubLevel(plot.plotPos.x - origin.x, plot.plotPos.z - origin.y, SubLevelRemovalReason.REMOVED);
+        container.removeSubLevel(plot.plotPos.x() - origin.x, plot.plotPos.z() - origin.y, SubLevelRemovalReason.REMOVED);
     }
 }

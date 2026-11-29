@@ -1,56 +1,40 @@
 package dev.ryanhcode.sable.mixin.entity.entity_leashing;
 
-import com.llamalad7.mixinextras.sugar.Local;
-import dev.ryanhcode.sable.ActiveSableCompanion;
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.companion.math.JOMLConversion;
-import dev.ryanhcode.sable.sublevel.SubLevel;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3d;
+import net.minecraft.world.entity.Leashable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EntityRenderer.class)
 public class EntityRendererMixin {
 
-    @Redirect(method = "renderLeash", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getRopeHoldPosition(F)Lnet/minecraft/world/phys/Vec3;"))
-    private Vec3 sable$getRopeHoldPosition(final Entity instance, final float f, @Local(argsOnly = true, ordinal = 0) final Entity leashedEntity){
-        final ActiveSableCompanion helper = Sable.HELPER;
-        final SubLevel leashedSubLevel = helper.getContaining(leashedEntity);
-
-        final Vector3d ropeHoldPosition = JOMLConversion.toJOML(instance.getRopeHoldPosition(f));
-        final SubLevel holdingSubLevel = helper.getContaining(leashedEntity.level(), ropeHoldPosition);
-
-        if (holdingSubLevel != null) {
-            holdingSubLevel.logicalPose().transformPosition(ropeHoldPosition);
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void sable$transformLeashes(final Entity entity, final EntityRenderState state, final float partialTick, final CallbackInfo ci) {
+        if (state.leashStates == null || !(entity instanceof Leashable leashable)) {
+            return;
         }
-
-        if (leashedSubLevel != null) {
-            leashedSubLevel.logicalPose().transformPositionInverse(ropeHoldPosition);
+        final Entity holder = leashable.getLeashHolder();
+        if (holder == null) {
+            return;
         }
-
-        return JOMLConversion.toMojang(ropeHoldPosition);
-    }
-
-    @Redirect(method = "renderLeash", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;getEyePosition(F)Lnet/minecraft/world/phys/Vec3;"))
-    private Vec3 sable$getEyePosition(final Entity instance, final float f, @Local(argsOnly = true, ordinal = 0) final Entity leashedEntity){
-        final ActiveSableCompanion helper = Sable.HELPER;
-        final SubLevel leashedSubLevel = helper.getContaining(leashedEntity);
-
-        final Vector3d eyePosition = JOMLConversion.toJOML(instance.getEyePosition(f));
-        final SubLevel holdingSubLevel = helper.getContaining(leashedEntity.level(), eyePosition);
-
-        if (holdingSubLevel != null) {
-            holdingSubLevel.logicalPose().transformPosition(eyePosition);
+        final ClientSubLevel leashedPlot = (ClientSubLevel) Sable.HELPER.getContaining(entity);
+        final ClientSubLevel holderPlot = (ClientSubLevel) Sable.HELPER.getContaining(holder);
+        if (holderPlot == leashedPlot) {
+            return;
         }
-
-        if (leashedSubLevel != null) {
-            leashedSubLevel.logicalPose().transformPositionInverse(eyePosition);
+        for (final EntityRenderState.LeashState leash : state.leashStates) {
+            if (holderPlot != null) {
+                leash.end = holderPlot.renderPose().transformPosition(leash.end);
+            }
+            if (leashedPlot != null) {
+                leash.end = leashedPlot.renderPose().transformPositionInverse(leash.end);
+            }
         }
-
-        return JOMLConversion.toMojang(eyePosition);
     }
 }

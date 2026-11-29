@@ -19,6 +19,10 @@ neoForge {
         client {
             client()
             gameDirectory = project.file("runs/client")
+            // -PquickPlayWorld=<save name> joins that singleplayer world on launch
+            if (project.hasProperty("quickPlayWorld")) {
+                programArguments.addAll("--quickPlaySingleplayer", project.property("quickPlayWorld").toString())
+            }
         }
         server {
             server()
@@ -85,18 +89,31 @@ dependencies {
     //compileOnly("io.github.mortuusars.exposure:exposure-${minecraft_version}-neoforge:${project.exposure_version}") { transitive = false }
     //compileOnly("maven.modrinth:jade:${project.jade_version}+neoforge") { transitive = false }
     //compileOnly("maven.modrinth:jade-addons-forge:${project.jade_addons_version}+neoforge") { transitive = false }
-    //compileOnly("maven.modrinth:shoulder-surfing-reloaded:${minecraft_version}-${project.shouldersurfing_version}+neoforge") { transitive = false }
 
     compileOnly "net.caffeinemc:sodium-neoforge-mod:${sodium_version}"
     compileOnly("maven.modrinth:iris:$iris_version") { transitive = false }
-    compileOnly("maven.modrinth:sodium-extras:neoforge-${minecraft_version}-$sodiumextras_version") { transitive = false }
+    compileOnly("maven.modrinth:sodium-extra:mc${minecraft_version}-${sodium_extra_version}+neoforge") { transitive = false }
+
+    // Opt-in runtime compatibility testing: -PwithSodium, -PwithIris (also adds Sodium)
+    // The net.caffeinemc maven artifact omits Sodium's platform classes; the Modrinth build is complete.
+    // -PwithIris needs an iris_version that the pinned Sodium accepts (Iris 1.12.1+), see gradle.properties.
+    if (project.hasProperty("withSodium") || project.hasProperty("withIris")) {
+        def sodiumBase = sodium_version.substring(0, sodium_version.indexOf('+'))
+        runtimeOnly("maven.modrinth:sodium:mc${minecraft_version}-${sodiumBase}-neoforge") { transitive = false }
+    }
+    if (project.hasProperty("withIris")) {
+        runtimeOnly("maven.modrinth:iris:$iris_version") { transitive = false }
+    }
 
     jarJar(api("foundry.veil:veil-neoforge-${project.minecraft_version}:${project.veil_version}") {
+        capabilities {
+            requireCapability "foundry.veil:veil-neoforge-${minecraft_version}"
+        }
         exclude group: "maven.modrinth"
         exclude group: "me.fallenbreath"
     })
 
     jarJar(runtimeOnly(project(path: ":sable_rapier", configuration: "runtimeElements")))
 
-    compileOnly("foundry.imguimc:imguimc-neoforge-${project.minecraft_version}:${project.imguimc_version}")
+    compileOnly("foundry.imguimc:imguimc-neoforge-${imguimc_minecraft_version}:${imguimc_version}")
 }

@@ -4,6 +4,9 @@ import dev.ryanhcode.sable.platform.SablePlotPlatform;
 import net.fabricmc.fabric.impl.attachment.AttachmentTargetImpl;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 @SuppressWarnings("UnstableApiUsage")
@@ -16,7 +19,7 @@ public class SablePlotPlatformImpl implements SablePlotPlatform {
 
     @Override
     public void readChunkAttachments(final CompoundTag tag, final RegistryAccess registryAccess, final LevelChunk chunk) {
-        ((AttachmentTargetImpl) chunk).fabric_readAttachmentsFromNbt(tag, registryAccess);
+        ((AttachmentTargetImpl) chunk).fabric_readAttachmentsFromNbt(TagValueInput.create(ProblemReporter.DISCARDING, registryAccess, tag));
     }
 
     @Override
@@ -31,6 +34,8 @@ public class SablePlotPlatformImpl implements SablePlotPlatform {
 
     @Override
     public void writeChunkAttachments(final CompoundTag tag, final RegistryAccess registryAccess, final LevelChunk chunk) {
-        ((AttachmentTargetImpl) chunk).fabric_writeAttachmentsToNbt(tag, registryAccess);
+        final TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, registryAccess);
+        ((AttachmentTargetImpl) chunk).fabric_writeAttachmentsToNbt(output);
+        tag.merge(output.buildResult());
     }
 }

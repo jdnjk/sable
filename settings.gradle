@@ -12,7 +12,7 @@ pluginManagement {
             filter {
                 includeGroup('net.fabricmc')
                 includeGroup('net.fabricmc.unpick')
-                includeGroup('net.fabricmc.fabric-loom-remap')
+                includeGroup('net.fabricmc.fabric-loom')
             }
         }
         exclusiveContent {
@@ -47,7 +47,32 @@ plugins {
 // This should match the folder name of the project, or else IDEA may complain (see https://youtrack.jetbrains.com/issue/IDEA-317606)
 rootProject.name = 'sable'
 include('common')
-//include('fabric')
+if (providers.gradleProperty('enableFabric').map { it.toBoolean() }.getOrElse(false)) {
+    include('fabric')
+}
 include('neoforge')
 
 include 'sable_rapier'
+
+def veilBuild = file('../Veil')
+if (new File(veilBuild, 'settings.gradle').isFile()) {
+    includeBuild(veilBuild) {
+        dependencySubstitution {
+            substitute module('foundry.veil:veil-common-26.3') using project(':common')
+            substitute module('foundry.veil:veil-neoforge-26.3') using project(':neoforge')
+            if (providers.gradleProperty('enableFabric').map { it.toBoolean() }.getOrElse(false)) {
+                substitute module('foundry.veil:veil-fabric-26.3') using project(':fabric')
+            }
+        }
+    }
+}
+
+def companionBuild = file('../sable-companion')
+if (new File(companionBuild, 'settings.gradle.kts').isFile()) {
+    includeBuild(companionBuild) {
+        dependencySubstitution {
+            substitute module('dev.ryanhcode.sable-companion:sable-companion-common-26.3') using project(':sable-companion-common')
+            substitute module('dev.ryanhcode.sable-companion:sable-companion-fabric-26.3') using project(':sable-companion-fabric')
+        }
+    }
+}

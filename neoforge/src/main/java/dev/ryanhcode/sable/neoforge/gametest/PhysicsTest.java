@@ -8,21 +8,21 @@ import dev.ryanhcode.sable.physics.config.dimension_physics.DimensionPhysicsData
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.network.chat.Component;
 import net.minecraft.gametest.framework.GameTestAssertPosException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.gametest.GameTestHolder;
+
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 import static dev.ryanhcode.sable.neoforge.gametest.SableTestHelper.*;
 
-@GameTestHolder(Sable.MOD_ID)
+
 public final class PhysicsTest {
 
-    @GameTest(template = "continuouscollision")
+
     public static void testContinuousCollision(final GameTestHelper helper) {
         final ServerLevel level = helper.getLevel();
         final ServerSubLevelContainer plotContainer = SubLevelContainer.getContainer(level);
@@ -51,7 +51,7 @@ public final class PhysicsTest {
     }
 
     // FIXME allow manual tests to run automatically when rapier is set to 64-bit mode
-    @GameTest(template = "gravity", required = false)
+
     public static void testGravity(final GameTestHelper helper) {
         final ServerLevel level = helper.getLevel();
         final ServerSubLevelContainer plotContainer = SubLevelContainer.getContainer(level);
@@ -98,7 +98,7 @@ public final class PhysicsTest {
         });
     }
 
-    @GameTest(template = "snag", attempts = 10, requiredSuccesses = 10, required = false)
+
     public static void testSnag(final GameTestHelper helper) {
         final ServerLevel level = helper.getLevel();
         final ServerSubLevelContainer plotContainer = SubLevelContainer.getContainer(level);
@@ -127,7 +127,7 @@ public final class PhysicsTest {
                 }).thenFail(() -> {
                     final Vector3dc position = subLevel.logicalPose().position();
                     final BlockPos globalPos = BlockPos.containing(position.x(), position.y(), position.z());
-                    return new GameTestAssertPosException("Sub-level got stuck", globalPos, helper.relativePos(globalPos), helper.getTick());
+                    return new GameTestAssertPosException(Component.literal("Sub-level got stuck"), globalPos, helper.relativePos(globalPos), Math.toIntExact(helper.getTick()));
                 });
     }
 }

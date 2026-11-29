@@ -1,8 +1,6 @@
 package dev.ryanhcode.sable.mixin.entity.arrows_hit_blocks;
 
 import com.llamalad7.mixinextras.sugar.Local;
-import com.llamalad7.mixinextras.sugar.Share;
-import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.entity.EntitySubLevelUtil;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
@@ -12,7 +10,7 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -31,63 +29,28 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class AbstractArrowMixin extends Entity {
 
     @Shadow
-    protected boolean inGround;
+    protected abstract boolean isInGround();
 
     public AbstractArrowMixin(final EntityType<?> entityType, final Level level) {
         super(entityType, level);
     }
 
-    @Redirect(method = "onHitBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/AbstractArrow;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"))
-    private void sable$setDeltaMovement(final AbstractArrow arrow,
-                                        final Vec3 difference,
-                                        @Local(argsOnly = true) final BlockHitResult blockHitResult,
-                                        @Share("difference") final LocalRef<Vec3> differenceRef,
-                                        @Share("subLevel") final LocalRef<SubLevel> subLevelRef) {
-        final SubLevel subLevel = Sable.HELPER.getContaining(this.level(), blockHitResult.getLocation());
-
-        if (subLevel == null) {
-            arrow.setDeltaMovement(difference);
+    @Redirect(method = "onHitBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/arrow/AbstractArrow;setPos(Lnet/minecraft/world/phys/Vec3;)V"))
+    private void sable$embedInPlot(final AbstractArrow arrow, final Vec3 vanillaPosition, @Local(argsOnly = true) final BlockHitResult hit) {
+        final SubLevel plot = Sable.HELPER.getContaining(this.level(), hit.getBlockPos());
+        if (plot == null) {
+            arrow.setPos(vanillaPosition);
             return;
         }
-
-        final Vec3 localPosition = subLevel.logicalPose().transformPositionInverse(this.position());
-        final Vec3 diff = blockHitResult.getLocation().subtract(localPosition);
-
-        if (!this.level().isClientSide && !this.inGround) {
-            final Vec3 localImpulse = subLevel.logicalPose().transformNormalInverse(this.getDeltaMovement());
-            RigidBodyHandle.of((ServerSubLevel) subLevel).applyImpulseAtPoint(localPosition, localImpulse);
+        final Vec3 localPosition = plot.logicalPose().transformPositionInverse(this.position());
+        final Vec3 localMotion = plot.logicalPose().transformNormalInverse(this.getDeltaMovement());
+        if (plot instanceof final ServerSubLevel serverPlot && !this.isInGround()) {
+            RigidBodyHandle.of(serverPlot).applyImpulseAtPoint(localPosition, localMotion);
         }
-
-        arrow.setDeltaMovement(diff.x, diff.y, diff.z);
-        differenceRef.set(diff);
-        subLevelRef.set(subLevel);
-    }
-
-    @Redirect(method = "onHitBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/projectile/AbstractArrow;setPosRaw(DDD)V"))
-    private void sable$setPosRaw(final AbstractArrow instance,
-                                 final double x,
-                                 final double y,
-                                 final double z,
-                                 @Share("subLevel") final LocalRef<SubLevel> subLevelRef,
-                                 @Share("difference") final LocalRef<Vec3> differenceRef) {
-        final Vec3 difference = differenceRef.get();
-
-        if (difference == null) {
-            instance.setPosRaw(x, y, z);
-            return;
-        }
-
-        final Vec3 nudge = difference.normalize().scale(0.05F);
-        final SubLevel subLevel = subLevelRef.get();
-        final Vec3 localPosition = subLevel.logicalPose().transformPositionInverse(this.position());
-
-        instance.setPosRaw(localPosition.x - nudge.x, localPosition.y - nudge.y, localPosition.z - nudge.z);
-
-        final Vec3 vec3 = this.getDeltaMovement();
-        final double d = vec3.horizontalDistance();
-        this.setXRot((float) (Mth.atan2(vec3.y, d) * 57.2957763671875));
-        this.setYRot((float) (Mth.atan2(vec3.x, vec3.z) * 57.2957763671875));
-
+        final Vec3 setback = new Vec3(Math.signum(localMotion.x), Math.signum(localMotion.y), Math.signum(localMotion.z)).scale(0.05F);
+        arrow.setPos(hit.getLocation().subtract(setback));
+        this.setXRot((float) Math.toDegrees(Mth.atan2(localMotion.y, localMotion.horizontalDistance())));
+        this.setYRot((float) Math.toDegrees(Mth.atan2(localMotion.x, localMotion.z)));
         this.yRotO = this.getYRot();
         this.xRotO = this.getXRot();
     }

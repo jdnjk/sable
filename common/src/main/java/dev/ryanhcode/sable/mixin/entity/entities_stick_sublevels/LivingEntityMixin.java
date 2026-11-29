@@ -31,13 +31,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class LivingEntityMixin extends Entity implements LivingEntityStickExtension {
 
 
-    @Shadow
-    protected int lerpSteps;
-    @Shadow
-    protected double lerpYRot;
-    @Shadow
-    protected double lerpXRot;
-
     @Shadow protected abstract void updateWalkAnimation(float f);
 
     @Unique
@@ -46,21 +39,9 @@ public abstract class LivingEntityMixin extends Entity implements LivingEntitySt
     @Unique
     private int sable$sableLerpSteps;
 
-    @Unique
-    private int sable$sableRotLerpSteps;
-
     public LivingEntityMixin(final EntityType<?> entityType,
                              final Level level) {
         super(entityType, level);
-    }
-
-    @Override
-    public void sable$setupLerp() {
-        // Prevent vanilla lerp from happening
-        if (this.sable$getPlotPosition() != null && this.lerpSteps > 0) {
-            this.sable$sableRotLerpSteps = this.lerpSteps;
-            this.lerpSteps = 0;
-        }
     }
 
     @Override
@@ -68,20 +49,12 @@ public abstract class LivingEntityMixin extends Entity implements LivingEntitySt
         final Vec3 plotPos = this.sable$getPlotPosition();
         if (plotPos == null) {
             this.sable$sableLerpSteps = 0;
-            this.sable$sableRotLerpSteps = 0;
             return;
         }
 
         if (this.sable$sableLerpSteps > 0) {
             this.sable$setPlotPosition(plotPos.lerp(this.sable$lerpTarget, 1.0 / this.sable$sableLerpSteps));
             --this.sable$sableLerpSteps;
-        }
-        if (this.sable$sableRotLerpSteps > 0) {
-            final double difference = Mth.wrapDegrees(this.lerpYRot - (double) this.getYRot());
-            this.setYRot(this.getYRot() + (float) difference / (float) this.sable$sableRotLerpSteps);
-            this.setXRot(this.getXRot() + (float) (this.lerpXRot - (double) this.getXRot()) / (float) this.sable$sableRotLerpSteps);
-            --this.sable$sableRotLerpSteps;
-            this.setRot(this.getYRot(), this.getXRot());
         }
     }
 
@@ -90,17 +63,6 @@ public abstract class LivingEntityMixin extends Entity implements LivingEntitySt
     public Vec3 sable$getLerpTarget() {
         return this.sable$lerpTarget;
     }
-
-    @Inject(method = "aiStep", at = @At("HEAD"))
-    private void sable$updateRotLerp(final CallbackInfo ci) {
-        this.sable$setupLerp();
-    }
-
-    @Inject(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setDeltaMovement(DDD)V", shift = At.Shift.BEFORE))
-    private void sable$updatePlotPosition(final CallbackInfo ci) {
-        this.sable$applyLerp();
-    }
-
 
     @Override
     public void sable$plotLerpTo(final Vec3 pos, final int lerpSteps) {

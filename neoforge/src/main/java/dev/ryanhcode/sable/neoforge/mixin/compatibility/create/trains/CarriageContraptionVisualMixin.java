@@ -48,7 +48,7 @@ public abstract class CarriageContraptionVisualMixin extends ContraptionVisual<C
         final int plotX = (chunkPos.x >> container.getLogPlotSize()) - container.getOrigin().x;
         final int plotZ = (chunkPos.z >> container.getLogPlotSize()) - container.getOrigin().y;
 
-        final FlywheelCompatNeoForge.SubLevelFlwRenderState state = FlywheelCompatNeoForge.getInfo(ChunkPos.asLong(plotX, plotZ));
+        final FlywheelCompatNeoForge.SubLevelFlwRenderState state = FlywheelCompatNeoForge.getInfo(ChunkPos.pack(plotX, plotZ));
 
         if (state == null) {
             instance.translate(vector3fc);

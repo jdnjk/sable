@@ -6,7 +6,7 @@ import dev.ryanhcode.sable.mixinterface.loaded_chunk_debug.DebugChunkProviderAtt
 import dev.ryanhcode.sable.platform.SableChunkEventPlatform;
 import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.nbt.CompoundTag;
+
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData;
 import net.minecraft.world.level.ChunkPos;
@@ -27,7 +27,7 @@ import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReferenceArray;
-import java.util.function.Consumer;
+
 
 /**
  * Makes the chunk access methods in the client chunk cache use the plot system.
@@ -106,8 +106,8 @@ public abstract class ClientChunkCacheMixin implements DebugChunkProviderAttachm
     }
 
     @Inject(method = "replaceWithPacketData", at = @At("HEAD"), cancellable = true)
-    private void replaceWithPacketData(final int x, final int z, final FriendlyByteBuf friendlyByteBuf, final CompoundTag compoundTag,
-                                       final Consumer<ClientboundLevelChunkPacketData.BlockEntityTagOutput> consumer, final CallbackInfoReturnable<LevelChunk> cir) {
+    private void replaceWithPacketData(final int x, final int z, final ClientboundLevelChunkPacketData chunkData,
+                                       final CallbackInfoReturnable<LevelChunk> cir) {
         final SubLevelContainer container = this.sable$getPlotContainer();
 
         if (container.inBounds(x, z)) {
@@ -119,10 +119,10 @@ public abstract class ClientChunkCacheMixin implements DebugChunkProviderAttachm
                     this.level.unload(levelChunk);
                 }
                 levelChunk = new LevelChunk(this.level, chunkPos);
-                levelChunk.replaceWithPacketData(friendlyByteBuf, compoundTag, consumer);
+                levelChunk.replaceWithPacketData(x, z, chunkData);
                 container.newPopulatedChunk(chunkPos, levelChunk);
             } else {
-                levelChunk.replaceWithPacketData(friendlyByteBuf, compoundTag, consumer);
+                levelChunk.replaceWithPacketData(x, z, chunkData);
             }
 
             this.level.onChunkLoaded(chunkPos);

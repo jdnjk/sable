@@ -6,6 +6,7 @@ import dev.ryanhcode.sable.ActiveSableCompanion;
 import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -26,7 +27,7 @@ public class BiomeMixin {
             final SubLevel parent = helper.getContaining(level, blockPos);
             BlockPos projectedPos = blockPos;
             if (parent != null) { //inverse project block pos
-                projectedPos = BlockPos.containing(parent.logicalPose().transformPosition(projectedPos.getCenter()));
+                projectedPos = BlockPos.containing(parent.logicalPose().transformPosition(Vec3.atCenterOf(projectedPos)));
             }
             final BoundingBox3d bb3d = new BoundingBox3d(projectedPos);
 

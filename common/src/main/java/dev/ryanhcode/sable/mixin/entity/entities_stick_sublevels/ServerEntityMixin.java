@@ -10,8 +10,9 @@ import dev.ryanhcode.sable.api.entity.EntitySubLevelUtil;
 import dev.ryanhcode.sable.mixinterface.entity.entities_stick_sublevels.packet_mixin.PacketActuallyInSubLevelExtension;
 import dev.ryanhcode.sable.mixinterface.entity.entity_sublevel_collision.EntityMovementExtension;
 import dev.ryanhcode.sable.sublevel.SubLevel;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.server.level.ServerEntity;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
@@ -22,7 +23,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.function.Consumer;
 
 /**
  * If an entity is currently tracking / standing on a {@link SubLevel}, network the position local to that data
@@ -34,7 +34,6 @@ public class ServerEntityMixin {
     @Final
     private Entity entity;
 
-    @Shadow @Final private ServerLevel level;
     @Unique
     private Vec3 sable$oldPos = null;
 
@@ -68,11 +67,13 @@ public class ServerEntityMixin {
         }
     }
 
-    @WrapOperation(method = "sendChanges", at = @At(value = "INVOKE", target = "Ljava/util/function/Consumer;accept(Ljava/lang/Object;)V"))
-    private void sable$sendChanges(final Consumer<?> instance, final Object t, final Operation<Void> original, @Share("actuallyInSubLevel") final LocalBooleanRef actuallyInSubLevel) {
-        if (actuallyInSubLevel.get() && t instanceof final PacketActuallyInSubLevelExtension extension) {
+    @WrapOperation(method = "sendChanges", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerEntity$Synchronizer;sendToTrackingPlayers(Lnet/minecraft/network/protocol/Packet;)V"))
+    private void sable$markMovementPacket(final ServerEntity.Synchronizer synchronizer, final Packet<? super ClientGamePacketListener> packet,
+                                         final Operation<Void> original, @Share("actuallyInSubLevel") final LocalBooleanRef inside) {
+        if (inside.get() && packet instanceof final PacketActuallyInSubLevelExtension extension) {
             extension.sable$setActuallyInSubLevel(true);
         }
-        original.call(instance, t);
+        original.call(synchronizer, packet);
     }
 }

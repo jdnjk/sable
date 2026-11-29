@@ -16,13 +16,12 @@ import dev.ryanhcode.sable.sublevel.entity_collision.SubLevelEntityCollision;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -89,30 +88,16 @@ public abstract class EntityMixin implements EntityMovementExtension {
     @Shadow
     public abstract Level level();
 
-    @WrapOperation(method = "move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setOnGroundWithMovement(ZLnet/minecraft/world/phys/Vec3;)V"))
-    public void sable$moveInject(final Entity instance, final boolean bl, final Vec3 arg, final Operation<Void> original) {
+    @WrapOperation(method = "move", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;setOnGroundWithMovement(ZZLnet/minecraft/world/phys/Vec3;)V"))
+    public void sable$moveInject(final Entity instance, final boolean onGround, final boolean horizontal, final Vec3 arg, final Operation<Void> original) {
         this.horizontalCollision = this.sable$collisionInfo.horizontalCollision;
         this.verticalCollision = this.sable$collisionInfo.verticalCollision;
         this.verticalCollisionBelow = this.sable$collisionInfo.verticalCollisionBelow;
         this.minorHorizontalCollision = this.sable$collisionInfo.minorHorizontalCollision;
 
-        original.call(instance, this.verticalCollisionBelow, arg);
+        original.call(instance, this.verticalCollisionBelow, this.horizontalCollision, arg);
     }
 
-    @WrapOperation(method = "move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/Block;updateEntityAfterFallOn(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/world/entity/Entity;)V"))
-    public void updateEntityAfterFallOn(final Block instance, final BlockGetter arg, final Entity arg2, final Operation<Void> original) {
-        if (this.sable$collisionInfo.verticalCollisionBelow && this.getDeltaMovement().y > 0.0) {
-            return;
-        }
-
-        if (this.sable$collisionInfo.verticalCollision && !this.sable$collisionInfo.verticalCollisionBelow && this.getDeltaMovement().y < 0.0) {
-            return;
-        }
-
-        if (this.verticalCollision) {
-            original.call(instance, arg, arg2);
-        }
-    }
 
     @Redirect(method = "move(Lnet/minecraft/world/entity/MoverType;Lnet/minecraft/world/phys/Vec3;)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;collide(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"))
     public Vec3 sable$collideRedirect(final Entity entity, final Vec3 collisionMotion) {
@@ -222,7 +207,7 @@ public abstract class EntityMixin implements EntityMovementExtension {
     public abstract EntityType<?> getType();
 
     @Shadow
-    public abstract void kill();
+    public abstract void kill(ServerLevel level);
 
     @Inject(method = "tick", at = @At("TAIL"))
     public void sable$tickInject(final CallbackInfo ci) {
@@ -250,8 +235,8 @@ public abstract class EntityMixin implements EntityMovementExtension {
 
         // Destroy us if we're in #sable:destroy_when_leaving_plot and we've left the plot
         if (containingSubLevel != null) {
-            if (!this.getBoundingBox().intersects(containingSubLevel.getPlot().getBoundingBox().toAABB().inflate(1.0)) && this.getType().is(SableTags.DESTROY_WHEN_LEAVING_PLOT)) {
-                this.kill();
+            if (!this.getBoundingBox().intersects(containingSubLevel.getPlot().getBoundingBox().toAABB().inflate(1.0)) && ((Entity) (Object) this).typeHolder().is(SableTags.DESTROY_WHEN_LEAVING_PLOT)) {
+                if (this.level() instanceof final ServerLevel serverLevel) this.kill(serverLevel);
             }
         }
     }

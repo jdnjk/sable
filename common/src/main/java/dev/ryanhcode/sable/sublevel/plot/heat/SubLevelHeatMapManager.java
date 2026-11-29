@@ -92,7 +92,7 @@ public class SubLevelHeatMapManager {
     private boolean step() {
         if (this.state == HeatMapPropagationState.FILLING) {
             if (!this.floodfill.isEmpty()) {
-                final BlockPos p = new BlockPos(this.floodfill.getFirst());
+                final BlockPos p = this.floodfill.getFirst().immutable();
                 this.floodfill.removeFirst();
                 if (this.heatMapContains(p)) {
                     final int currentHeat = this.heatMapGet(p);
@@ -120,7 +120,7 @@ public class SubLevelHeatMapManager {
         }
         if (this.state == HeatMapPropagationState.CLEARING) {
             if (!this.floodfill.isEmpty()) {
-                final BlockPos p = new BlockPos(this.floodfill.getFirst());
+                final BlockPos p = this.floodfill.getFirst().immutable();
                 this.floodfill.removeFirst();
                 if (this.heatMapContains(p)) {
                     final int currentHeat = this.heatMapGet(p);
@@ -149,7 +149,7 @@ public class SubLevelHeatMapManager {
                 }
             } else if (!this.removed.isEmpty()) {
                 for (final BlockPos index : this.removed) {
-                    final BlockPos p = new BlockPos(index);
+                    final BlockPos p = index.immutable();
                     if (this.heatMapContains(p)) {
                         final int currentHeat = this.heatMapGet(p);
                         for (final BlockPos dir : DIRECTION_OFFSETS) {

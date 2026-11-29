@@ -79,7 +79,7 @@ public class FlywheelCompatNeoForge {
         if (container == null) return;
 
         final ChunkPos plotPos = subLevel.getPlot().plotPos;
-        final long plotCoord = ChunkPos.asLong(plotPos.x - container.getOrigin().x, plotPos.z - container.getOrigin().y);
+        final long plotCoord = ChunkPos.pack(plotPos.x - container.getOrigin().x, plotPos.z - container.getOrigin().y);
 
         RENDER_POSES.computeIfAbsent(plotCoord, x -> {
             final SubLevelFlwRenderState renderState = new SubLevelFlwRenderState();

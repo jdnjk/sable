@@ -1,29 +1,28 @@
 package dev.ryanhcode.sable.mixin.respawn_point;
 
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.mixinterface.player_freezing.PlayerFreezeExtension;
 import dev.ryanhcode.sable.mixinterface.respawn_point.ServerPlayerRespawnExtension;
 import dev.ryanhcode.sable.network.packets.tcp.ClientboundFreezePlayerPacket;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.tracking_points.SubLevelTrackingPointSavedData;
 import it.unimi.dsi.fastutil.Pair;
-import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
-import org.spongepowered.asm.mixin.*;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -34,114 +33,60 @@ import java.util.UUID;
 
 @Mixin(ServerPlayer.class)
 public abstract class ServerPlayerMixin implements ServerPlayerRespawnExtension {
+    @Shadow @Final private MinecraftServer server;
+    @Shadow public ServerGamePacketListenerImpl connection;
+    @Shadow private ServerPlayer.@Nullable RespawnConfig respawnConfig;
+    @Unique private @Nullable UUID sable$respawnPoint;
+    @Unique private @Nullable Pair<UUID, Vector3d> sable$queuedFreeze;
 
     @Shadow
-    @Final
-    public MinecraftServer server;
-    @Shadow
-    public ServerGamePacketListenerImpl connection;
-    @Shadow
-    private @Nullable BlockPos respawnPosition;
-    @Shadow
-    private ResourceKey<Level> respawnDimension;
-    @Shadow
-    private float respawnAngle;
-    @Shadow
-    private boolean respawnForced;
-    @Unique
-    @Nullable
-    private UUID sable$respawnPoint = null;
-    @Unique
-    private Pair<UUID, Vector3d> sable$queuedFreeze = null;
-
-    @Shadow
-    public static Optional<ServerPlayer.RespawnPosAngle> findRespawnAndUseSpawnBlock(final ServerLevel serverLevel, final BlockPos blockPos, final float f, final boolean bl, final boolean bl2) {
-        return null;
+    private static Optional<ServerPlayer.RespawnPosAngle> findRespawnAndUseSpawnBlock(final ServerLevel level, final ServerPlayer.RespawnConfig config, final boolean consume) {
+        throw new AssertionError();
     }
-
-    @Shadow
-    public abstract ServerLevel serverLevel();
-
-    @Shadow
-    public abstract void sendSystemMessage(Component component);
 
     @Override
     public @Nullable UUID sable$getRespawnPoint() {
         return this.sable$respawnPoint;
     }
 
-    @Inject(method = "setRespawnPosition", at = @At("HEAD"), cancellable = true)
-    private void sable$setRespawnPosition(final ResourceKey<Level> resourceKey, @Nullable final BlockPos blockPos, final float f, final boolean bl, final boolean sendMessage, final CallbackInfo ci) {
-        final ServerLevel level = this.serverLevel();
-        final SubLevelTrackingPointSavedData data = SubLevelTrackingPointSavedData.getOrLoad(level);
-
-        if (this.sable$respawnPoint != null) {
-            data.removeTrackingPoint(this.sable$respawnPoint);
+    @Inject(method = "setRespawnPosition", at = @At("HEAD"))
+    private void sable$setRespawnPoint(final ServerPlayer.@Nullable RespawnConfig config, final boolean showMessage, final CallbackInfo ci) {
+        if (this.sable$respawnPoint != null && this.respawnConfig != null) {
+            final ServerLevel previous = this.server.getLevel(this.respawnConfig.respawnData().dimension());
+            if (previous != null) {
+                SubLevelTrackingPointSavedData.getOrLoad(previous).removeTrackingPoint(this.sable$respawnPoint);
+            }
             this.sable$respawnPoint = null;
         }
-
-        if (blockPos != null) {
-            final SubLevel trackingSubLevel = Sable.HELPER.getContaining(level, blockPos);
-
-            if (trackingSubLevel instanceof final ServerSubLevel serverSubLevel) {
-                this.sable$respawnPoint = data.generateTrackingPoint(Vec3.atCenterOf(blockPos), serverSubLevel);
-
-                if (this.sable$respawnPoint != null) {
-                    final boolean theSame = blockPos.equals(this.respawnPosition) && resourceKey.equals(this.respawnDimension);
-                    if (sendMessage && !theSame) {
-                        this.sendSystemMessage(Component.translatable("block.minecraft.set_spawn"));
-                    }
-
-                    this.respawnPosition = blockPos;
-                    this.respawnDimension = resourceKey;
-                    this.respawnAngle = f;
-                    this.respawnForced = bl;
-                    ci.cancel();
-                }
+        if (config != null) {
+            final var respawn = config.respawnData();
+            final ServerLevel level = this.server.getLevel(respawn.dimension());
+            if (level != null && Sable.HELPER.getContaining(level, respawn.pos()) instanceof final ServerSubLevel plot) {
+                this.sable$respawnPoint = SubLevelTrackingPointSavedData.getOrLoad(level).generateTrackingPoint(Vec3.atCenterOf(respawn.pos()), plot);
             }
         }
     }
 
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
-    private void sable$addRespawnPoint(final CompoundTag compoundTag, final CallbackInfo ci) {
-        if (this.sable$respawnPoint != null) {
-            compoundTag.putUUID("RespawnPoint", this.sable$respawnPoint);
-        }
+    private void sable$saveRespawnPoint(final ValueOutput output, final CallbackInfo ci) {
+        output.storeNullable("RespawnPoint", UUIDUtil.CODEC, this.sable$respawnPoint);
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
-    private void sable$readRespawnPoint(final CompoundTag compoundTag, final CallbackInfo ci) {
-        if (compoundTag.hasUUID("RespawnPoint")) {
-            this.sable$respawnPoint = compoundTag.getUUID("RespawnPoint");
-        }
+    private void sable$readRespawnPoint(final ValueInput input, final CallbackInfo ci) {
+        this.sable$respawnPoint = input.read("RespawnPoint", UUIDUtil.CODEC).orElse(null);
     }
 
-    /**
-     * @author RyanH
-     * @reason Respawning on sub-levels
-     */
-    @Overwrite
-    public void copyRespawnPosition(final ServerPlayer serverPlayer) {
-        if (serverPlayer.getRespawnPosition() != null) {
-            this.sable$respawnPoint = ((ServerPlayerRespawnExtension) serverPlayer).sable$getRespawnPoint();
-            this.respawnPosition = serverPlayer.getRespawnPosition();
-            this.respawnDimension = serverPlayer.getRespawnDimension();
-            this.respawnAngle = serverPlayer.getRespawnAngle();
-            this.respawnForced = serverPlayer.isRespawnForced();
-        } else {
-            this.sable$respawnPoint = null;
-            this.respawnPosition = null;
-            this.respawnDimension = Level.OVERWORLD;
-            this.respawnAngle = 0.0F;
-            this.respawnForced = false;
-        }
+    @Inject(method = "copyRespawnPosition", at = @At("HEAD"), cancellable = true)
+    private void sable$copyRespawnPoint(final ServerPlayer oldPlayer, final CallbackInfo ci) {
+        this.respawnConfig = oldPlayer.getRespawnConfig();
+        this.sable$respawnPoint = ((ServerPlayerRespawnExtension) oldPlayer).sable$getRespawnPoint();
+        ci.cancel();
     }
 
     @Override
     public void sable$takeQueuedFreezeFrom(final ServerPlayer oldPlayer) {
-        final ServerPlayerRespawnExtension extension = (ServerPlayerRespawnExtension) oldPlayer;
-        final Pair<UUID, Vector3d> queuedFreeze = extension.sable$getQueuedFreeze();
-
+        final Pair<UUID, Vector3d> queuedFreeze = ((ServerPlayerRespawnExtension) oldPlayer).sable$getQueuedFreeze();
         if (queuedFreeze != null) {
             ((PlayerFreezeExtension) this).sable$freezeTo(queuedFreeze.first(), queuedFreeze.second());
             this.connection.send(new ClientboundCustomPayloadPacket(new ClientboundFreezePlayerPacket(queuedFreeze.first(), queuedFreeze.second())));
@@ -153,31 +98,20 @@ public abstract class ServerPlayerMixin implements ServerPlayerRespawnExtension 
         return this.sable$queuedFreeze;
     }
 
-    /**
-     * @author RyanH
-     * @reason Respawning on sub-levels
-     */
-    @Redirect(method = "findRespawnPositionAndUseSpawnBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;findRespawnAndUseSpawnBlock(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;FZZ)Ljava/util/Optional;"))
-    private Optional<ServerPlayer.RespawnPosAngle> sable$findRespawnPosition(final ServerLevel level, final BlockPos blockPos, final float f1, final boolean b1, final boolean b2) {
-        final SubLevelTrackingPointSavedData data = SubLevelTrackingPointSavedData.getOrLoad(level);
-
-        if (this.sable$respawnPoint != null) {
-            final SubLevelTrackingPointSavedData.TakenLoginPoint point = data.take(this.sable$respawnPoint, false);
-
-            if (point == null) {
-                this.sable$respawnPoint = null;
-                return Optional.empty();
-            }
-
-            // TODO: do validation here
-
-            if (point.subLevelId() != null) {
-                this.sable$queuedFreeze = Pair.of(point.subLevelId(), point.localAnchor());
-            }
-
-            return Optional.of(new ServerPlayer.RespawnPosAngle(JOMLConversion.toMojang(point.position()), f1));
+    @Redirect(method = "findRespawnPositionAndUseSpawnBlock", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;findRespawnAndUseSpawnBlock(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/server/level/ServerPlayer$RespawnConfig;Z)Ljava/util/Optional;"))
+    private Optional<ServerPlayer.RespawnPosAngle> sable$findRespawnPoint(final ServerLevel level, final ServerPlayer.RespawnConfig config, final boolean consume) {
+        this.sable$queuedFreeze = null;
+        if (this.sable$respawnPoint == null) {
+            return findRespawnAndUseSpawnBlock(level, config, consume);
         }
-
-        return findRespawnAndUseSpawnBlock(level, blockPos, f1, b1, b2);
+        final var point = SubLevelTrackingPointSavedData.getOrLoad(level).take(this.sable$respawnPoint, false);
+        if (point == null) {
+            this.sable$respawnPoint = null;
+            return Optional.empty();
+        }
+        if (point.subLevelId() != null) {
+            this.sable$queuedFreeze = Pair.of(point.subLevelId(), point.localAnchor());
+        }
+        return Optional.of(new ServerPlayer.RespawnPosAngle(JOMLConversion.toMojang(point.position()), config.respawnData().yaw(), config.respawnData().pitch()));
     }
 }
