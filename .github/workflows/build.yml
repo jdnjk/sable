@@ -1,0 +1,131 @@
+name: Build
+
+# Builds the Rust natives for every supported platform, packs them into sable_rapier,
+# then builds the NeoForge and Fabric jars (which bundle sable_rapier) and uploads them
+# as workflow artifacts. Pushing a v* tag additionally publishes them as a GitHub release.
+on:
+  push:
+    branches:
+      - '26.3'
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      veil_ref:
+        description: 'jdnjk/Veil branch, tag or commit'
+        default: '26.3'
+      companion_ref:
+        description: 'jdnjk/sable-companion branch, tag or commit'
+        default: 'main'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  VEIL_REF: ${{ inputs.veil_ref || '26.3' }}
+  COMPANION_REF: ${{ inputs.companion_ref || 'main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sable
+    steps:
+      # settings.gradle includes ../Veil and ../sable-companion as composite builds
+      - name: Checkout Sable
+        uses: actions/checkout@v6
+        with:
+          path: sable
+
+      - name: Checkout Veil
+        uses: actions/checkout@v6
+        with:
+          repository: jdnjk/Veil
+          ref: ${{ env.VEIL_REF }}
+          path: Veil
+
+      - name: Checkout Sable Companion
+        uses: actions/checkout@v6
+        with:
+          repository: jdnjk/sable-companion
+          ref: ${{ env.COMPANION_REF }}
+          path: sable-companion
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: 25
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          build-root-directory: sable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            sable/sable_rapier/build/cargo
+            sable/sable_rapier/src/main/rust/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('sable/sable_rapier/src/main/rust/**/Cargo.lock', 'sable/sable_rapier/src/main/rust/container/**') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      # Cross-compiles Windows/macOS/Linux x86_64 + aarch64 in Docker (zigbuild + xwin)
+      # and packs them into sable_rapier/src/main/resources/natives/sable_rapier/sable_rapier_binaries.zip.l4z
+      - name: Build Rust natives
+        run: ./gradlew :sable_rapier:buildImages :sable_rapier:buildRustNatives
+
+      # The natives containers run as root
+      - name: Take ownership of the workspace
+        working-directory: ${{ github.workspace }}
+        run: sudo chown -R "$USER:$USER" .
+
+      - name: Build mod jars
+        run: ./gradlew -PenableFabric=true :neoforge:assemble :fabric:assemble
+
+      - name: Verify natives are bundled
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          for jar in neoforge/build/libs/sable-neoforge-*[0-9].jar fabric/build/libs/sable-fabric-*[0-9].jar; do
+            nested=$(unzip -Z1 "$jar" | grep -E '^META-INF/(jarjar|jars)/.*sable_rapier.*\.jar$')
+            unzip -p "$jar" "$nested" > "$tmp/rapier.jar"
+            unzip -Z1 "$tmp/rapier.jar" | grep -qx 'natives/sable_rapier/sable_rapier_binaries.zip.l4z'
+            echo "$jar bundles $nested with natives"
+          done
+
+      - name: Collect artifacts
+        id: collect
+        run: |
+          set -euo pipefail
+          version=$(grep -E '^version=' gradle.properties | cut -d= -f2)
+          mc=$(grep -E '^minecraft_version=' gradle.properties | cut -d= -f2)
+          echo "name=sable-${mc}-${version}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp neoforge/build/libs/*.jar fabric/build/libs/*.jar "$GITHUB_WORKSPACE/dist/"
+          cp sable_rapier/src/main/resources/natives/sable_rapier/sable_rapier_binaries.zip.l4z "$GITHUB_WORKSPACE/dist/"
+          ls -la "$GITHUB_WORKSPACE/dist"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.collect.outputs.name }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
