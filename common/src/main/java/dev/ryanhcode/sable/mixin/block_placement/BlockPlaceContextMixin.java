@@ -83,11 +83,13 @@ public abstract class BlockPlaceContextMixin extends UseOnContext {
         final BoundingBox3d placedBoxBoundingBox = new BoundingBox3d(clicked);
         final Quaterniond placedBoxOrientation = new Quaterniond();
 
+        final Vector3d placedBoxSize = new Vector3d(1.0, 1.0, 1.0);
         final Vector3d placedBoxPosition = new Vector3d(clicked.getX() + 0.5, clicked.getY() + 0.5, clicked.getZ() + 0.5);
 
         if (subLevel != null) {
             subLevel.logicalPose().transformPosition(placedBoxPosition);
             placedBoxOrientation.set(subLevel.logicalPose().orientation());
+            placedBoxSize.set(subLevel.logicalPose().scale());
 
             placedBoxBoundingBox.transform(subLevel.logicalPose(), placedBoxBoundingBox);
         }
@@ -99,16 +101,16 @@ public abstract class BlockPlaceContextMixin extends UseOnContext {
                 continue;
             }
 
-            final boolean cancelled = this.sable$intersectBlocks(cir, otherSubLevel, placedBoxBoundingBox, this.sable$sink, placedBoxPosition, placedBoxOrientation);
+            final boolean cancelled = this.sable$intersectBlocks(cir, otherSubLevel, placedBoxBoundingBox, this.sable$sink, placedBoxPosition, placedBoxSize, placedBoxOrientation);
             if (cancelled)
                 return;
         }
 
-        this.sable$intersectBlocks(cir, null, placedBoxBoundingBox, this.sable$sink, placedBoxPosition, placedBoxOrientation);
+        this.sable$intersectBlocks(cir, null, placedBoxBoundingBox, this.sable$sink, placedBoxPosition, placedBoxSize, placedBoxOrientation);
     }
 
     @Unique
-    private boolean sable$intersectBlocks(final CallbackInfoReturnable<Boolean> cir, @Nullable final SubLevel otherSubLevel, final BoundingBox3dc placedBoxBoundingBox, final LevelReusedVectors sink, final Vector3d placedBoxPosition, final Quaterniond placedBoxOrientation) {
+    private boolean sable$intersectBlocks(final CallbackInfoReturnable<Boolean> cir, @Nullable final SubLevel otherSubLevel, final BoundingBox3dc placedBoxBoundingBox, final LevelReusedVectors sink, final Vector3d placedBoxPosition, final Vector3d placedBoxSize, final Quaterniond placedBoxOrientation) {
         final BoundingBox3d localBase = placedBoxBoundingBox.expand(0.8660254038 - 0.5, new BoundingBox3d());
 
         if (otherSubLevel != null) {
@@ -127,18 +129,20 @@ public abstract class BlockPlaceContextMixin extends UseOnContext {
             final boolean replaced = replaceClicked || this.getLevel().getBlockState(position).canBeReplaced((BlockPlaceContext) (Object) this);
 
             Vector3d inWorldBoxPosition = new Vector3d(position.getX() + 0.5, position.getY() + 0.5, position.getZ() + 0.5);
+            final Vector3d inWorldBoxSize = new Vector3d(1.0, 1.0, 1.0);
             final Quaterniond inWorldBoxOrientation = new Quaterniond();
 
             if (otherSubLevel != null) {
                 inWorldBoxPosition = otherSubLevel.logicalPose().transformPosition(inWorldBoxPosition);
                 inWorldBoxOrientation.set(otherSubLevel.logicalPose().orientation());
+                inWorldBoxSize.set(otherSubLevel.logicalPose().scale());
             }
 
             final OrientedBoundingBox3d inWorldBox = new OrientedBoundingBox3d(
                     inWorldBoxPosition,
-                    new Vector3d(1.0, 1.0, 1.0), inWorldBoxOrientation, sink);
+                    inWorldBoxSize, inWorldBoxOrientation, sink);
 
-            final OrientedBoundingBox3d justPlacedBox = new OrientedBoundingBox3d(placedBoxPosition, new Vector3d(1.0, 1.0, 1.0), placedBoxOrientation, sink);
+            final OrientedBoundingBox3d justPlacedBox = new OrientedBoundingBox3d(placedBoxPosition, placedBoxSize, placedBoxOrientation, sink);
 
             if (!replaced && OrientedBoundingBox3d.sat(
                     inWorldBox, justPlacedBox

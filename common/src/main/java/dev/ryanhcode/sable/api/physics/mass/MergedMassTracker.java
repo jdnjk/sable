@@ -97,6 +97,10 @@ public class MergedMassTracker implements MassData {
             this.inertiaTensor.add(localInertiaTensor);
         }
 
+        // everything above is in blocks of the plot [kpg*block^2]
+        final double scale = this.getScale();
+        this.inertiaTensor.scale(scale * scale);
+
         this.inverseMass = 1.0 / this.mass;
         this.inertiaTensor.invert(this.inverseInertiaTensor);
 
@@ -117,7 +121,7 @@ public class MergedMassTracker implements MassData {
             final ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
             final SubLevelPhysicsSystem physicsSystem = container.physicsSystem();
 
-            final Vector3d movement = this.centerOfMass.sub(this.lastCenterOfMass, new Vector3d());
+            final Vector3d movement = this.centerOfMass.sub(this.lastCenterOfMass, new Vector3d()).mul(this.getScale());
 
             physicsSystem.updatePose(this.subLevel);
             final Pose3d pose = this.subLevel.logicalPose();
@@ -168,8 +172,14 @@ public class MergedMassTracker implements MassData {
         return this.centerOfMass;
     }
 
+    @Override
+    public double getScale() {
+        return this.subLevel.getScale();
+    }
+
     /**
-     * @return the mass tracker for just the sub-level, not including merged masses
+     * @return the mass tracker for just the sub-level, not including merged masses. Doesn't know the scale of the
+     * sub-level, its inertia tensor is in blocks
      */
     public MassTracker getSelfMassTracker() {
         return this.selfTracker;

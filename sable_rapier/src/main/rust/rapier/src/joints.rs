@@ -65,15 +65,13 @@ pub fn tick(scene: &PhysicsScene) {
             impulse_joint.data.set_local_axis1(joint.normal_a.as_vec3());
         }
 
-        let center_of_mass_1 = if let Some(id_a) = joint.id_a
+        let local_anchor_1 = if let Some(id_a) = joint.id_a
             && let Some(rb_a) = sable_data.level_colliders.get(&id_a)
         {
-            rb_a.center_of_mass.unwrap()
+            rb_a.plot_to_body(joint.pos_a)
         } else {
-            DVec3::ZERO
+            joint.pos_a
         };
-
-        let local_anchor_1 = joint.pos_a - center_of_mass_1;
         impulse_joint
             .data
             .set_local_anchor1(local_anchor_1.as_vec3());
@@ -81,15 +79,13 @@ pub fn tick(scene: &PhysicsScene) {
             impulse_joint.data.set_local_axis2(joint.normal_b.as_vec3());
         }
 
-        let center_of_mass_2 = if let Some(id_b) = joint.id_b
+        let local_anchor_2 = if let Some(id_b) = joint.id_b
             && let Some(rb_b) = sable_data.level_colliders.get(&id_b)
         {
-            rb_b.center_of_mass.unwrap()
+            rb_b.plot_to_body(joint.pos_b)
         } else {
-            DVec3::ZERO
+            joint.pos_b
         };
-
-        let local_anchor_2 = joint.pos_b - center_of_mass_2;
         impulse_joint
             .data
             .set_local_anchor2(local_anchor_2.as_vec3());

@@ -54,13 +54,11 @@ pub fn tick(scene: &PhysicsScene) {
             if !sim.impulse_joint_set.contains(attachment.joint) {
                 dead_start_attachments.push(id.clone());
             } else {
-                let local_anchor = attachment.location
-                    - if let Some(id_b) = attachment.sub_level_id {
-                        let rb_b = &sable_data.level_colliders[&id_b];
-                        rb_b.center_of_mass.unwrap()
-                    } else {
-                        DVec3::ZERO
-                    };
+                let local_anchor = if let Some(id_b) = attachment.sub_level_id {
+                    sable_data.level_colliders[&id_b].plot_to_body(attachment.location)
+                } else {
+                    attachment.location
+                };
 
                 let impulse_joint = sim
                     .impulse_joint_set
@@ -74,13 +72,11 @@ pub fn tick(scene: &PhysicsScene) {
             if !sim.impulse_joint_set.contains(attachment.joint) {
                 dead_end_attachments.push(id.clone());
             } else {
-                let local_anchor = attachment.location
-                    - if let Some(id_b) = attachment.sub_level_id {
-                        let rb_b = &sable_data.level_colliders[&id_b];
-                        rb_b.center_of_mass.unwrap()
-                    } else {
-                        DVec3::ZERO
-                    };
+                let local_anchor = if let Some(id_b) = attachment.sub_level_id {
+                    sable_data.level_colliders[&id_b].plot_to_body(attachment.location)
+                } else {
+                    attachment.location
+                };
 
                 let impulse_joint = sim
                     .impulse_joint_set

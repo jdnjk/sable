@@ -44,7 +44,9 @@ pub fn find_collision_pairs(
     );
     let offset = Vec3::new(offset.x as Real, offset.y as Real, offset.z as Real);
 
-    let offset = isometry.rotation.mul_vec3(offset.into());
+    // the octree is in blocks, the isometry in world units
+    let scale = sable_body.scale;
+    let offset = isometry.rotation.mul_vec3((offset * scale).into());
     let translation = isometry.translation + offset;
 
     // start with the root node
@@ -77,8 +79,8 @@ pub fn find_collision_pairs(
 
             // Calculate the center and radius for this node
             let node_center = entry.min.as_vec3() + node_size as f32 / 2.0;
-            let transformed_center = isometry.rotation.mul_vec3(node_center) + translation;
-            let radius = node_size as Real / 2.0 * 1.7321 + prediction;
+            let transformed_center = isometry.rotation.mul_vec3(node_center * scale) + translation;
+            let radius = node_size as Real * scale / 2.0 * 1.7321 + prediction;
 
             let (has_any_intersections, blocks_opt) = get_overlapping_nodes(
                 other_sable_body,
@@ -154,8 +156,18 @@ fn get_overlapping_nodes(
     cancel_early: bool,
     liquid: bool,
 ) -> (bool, Option<Vec<IVec3>>) {
-    // biggest power of two that doesn't go over radius
-    let log2 = ((dist * 2.0).simd_ln() / 2.0f32.simd_ln()).floor() as i32;
+    // from world units into the blocks of the other object, which may have a scale of its own
+    let other_scale = other_handle.map_or(1.0, |other| other.scale);
+    let pos = pos / other_scale;
+    let dist = dist / other_scale;
+
+    // biggest power of two that doesn't go over radius. Collision pairs always need single blocks, and nodes of
+    // scaled objects can be smaller than a block
+    let log2 = if cancel_early {
+        (((dist * 2.0).simd_ln() / 2.0f32.simd_ln()).floor() as i32).max(0)
+    } else {
+        0
+    };
 
     let log2 = if let Some(other_handle) = other_handle {
         let Some(oct) = &other_handle.octree else {

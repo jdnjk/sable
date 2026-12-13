@@ -92,6 +92,7 @@ public class SubLevelAssemblyHelper {
 
             containingPose.transformPosition(pose.position());
             pose.orientation().set(containingPose.orientation());
+            pose.scale().set(containingPose.scale());
 
             final RigidBodyHandle containingHandle = physicsSystem.getPhysicsHandle((ServerSubLevel) containingSubLevel);
 

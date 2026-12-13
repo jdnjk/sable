@@ -60,6 +60,13 @@ pub struct ActiveLevelColliderInfo {
     pub center_of_mass: Option<DVec3>,
     pub octree: Option<SubLevelOctree>,
     pub chunk_map: Option<ChunkMap>,
+
+    /// The uniform size of one block of this object in the world [m]. 1.0 unless changed with `setScale`.
+    ///
+    /// Blocks, bounds and the center of mass are always in plot space (1 block = 1 unit). The rigid body, its
+    /// collider and everything rapier sees is in world units, so plot offsets from the center of mass are multiplied
+    /// by this on the way into rapier, and body-local points are divided by it on the way back.
+    pub scale: Real,
 }
 
 impl ChunkAccess for ActiveLevelColliderInfo {
@@ -91,7 +98,15 @@ impl ActiveLevelColliderInfo {
             local_bounds_max: None,
             center_of_mass: None,
             octree: None,
+            scale: 1.0,
         }
+    }
+
+    /// Converts a plot-space position to a point local to the rigid body, in world units
+    #[inline(always)]
+    #[must_use]
+    pub fn plot_to_body(&self, plot_pos: DVec3) -> DVec3 {
+        (plot_pos - self.center_of_mass.unwrap()) * self.scale as f64
     }
 
     pub fn has_own_chunks(&self) -> bool {
@@ -598,6 +613,27 @@ pub extern "system" fn Java_dev_ryanhcode_sable_physics_impl_rapier_Rapier3D_set
             .get_mut(&(id as LevelColliderID))
             .unwrap();
         info.center_of_mass = Some(DVec3::new(x, y, z));
+        let mut sim_data = scene.sim_data.write().unwrap();
+        update_collider_aabb(&mut sim_data, info);
+    })
+}
+
+/// Sets the uniform scale of a sub-level or kinematic contraption
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_ryanhcode_sable_physics_impl_rapier_Rapier3D_setScale<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    id: jint,
+    scale: jdouble,
+) {
+    with_handle(handle, |scene| {
+        let mut sable_data = scene.sable_data.write().unwrap();
+        let info = sable_data
+            .level_colliders
+            .get_mut(&(id as LevelColliderID))
+            .unwrap();
+        info.scale = scale as Real;
         let mut sim_data = scene.sim_data.write().unwrap();
         update_collider_aabb(&mut sim_data, info);
     })

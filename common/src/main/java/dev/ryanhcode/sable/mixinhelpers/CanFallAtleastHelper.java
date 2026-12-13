@@ -79,7 +79,7 @@ public class CanFallAtleastHelper {
                             block.getY() + center.y,
                             block.getZ() + center.z);
                     pose.transformPosition(cubeOBB.getPosition());
-                    box.size(cubeOBB.getDimensions());
+                    box.size(cubeOBB.getDimensions()).mul(pose.scale());
 
                     OrientedBoundingBox3d.sat(entityBoundsOBB, cubeOBB, satResult);
                     if (satResult.lengthSquared() > 0 && satResult.x() != Double.MAX_VALUE && satResult.y() != Double.MAX_VALUE && satResult.z() != Double.MAX_VALUE) {

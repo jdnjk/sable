@@ -45,16 +45,21 @@ public class SableBufferUtils {
         return dest.set(buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat());
     }
 
+    /**
+     * Writes a pose. Only uniform scales are supported, so the scale is a single float.
+     */
     public static void write(final ByteBuf buf, final Pose3dc pose) {
         SableBufferUtils.write(buf, pose.position());
         SableBufferUtils.write(buf, pose.orientation());
         SableBufferUtils.write(buf, pose.rotationPoint());
+        buf.writeFloat((float) pose.scale().x());
     }
 
     public static Pose3d read(final ByteBuf buf, final Pose3d pose) {
         SableBufferUtils.read(buf, pose.position());
         SableBufferUtils.read(buf, pose.orientation());
         SableBufferUtils.read(buf, pose.rotationPoint());
+        pose.scale().set(buf.readFloat());
         return pose;
     }
 

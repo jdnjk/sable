@@ -45,7 +45,7 @@ public abstract class AbstractArrowMixin extends Entity {
         final Vec3 localPosition = plot.logicalPose().transformPositionInverse(this.position());
         final Vec3 localMotion = plot.logicalPose().transformNormalInverse(this.getDeltaMovement());
         if (plot instanceof final ServerSubLevel serverPlot && !this.isInGround()) {
-            RigidBodyHandle.of(serverPlot).applyImpulseAtPoint(localPosition, localMotion);
+            RigidBodyHandle.of(serverPlot).applyImpulseAtPoint(localPosition, localMotion.scale(serverPlot.getScale()));
         }
         final Vec3 setback = new Vec3(Math.signum(localMotion.x), Math.signum(localMotion.y), Math.signum(localMotion.z)).scale(0.05F);
         arrow.setPos(hit.getLocation().subtract(setback));

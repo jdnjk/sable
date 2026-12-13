@@ -90,6 +90,7 @@ public class SubLevelSnapshotInterpolator {
     public void setFirstPoses(final Pose3dc poseA, final Pose3dc poseB) {
         this.runningSnapshot.rotationPoint().set(poseA.rotationPoint());
         this.runningSnapshot.position().set(poseB.position());
+        this.runningSnapshot.scale().set(poseB.scale());
     }
 
     public Pose3dc getInterpolatedPose() {

@@ -260,16 +260,24 @@ impl SableDispatcher {
             .id
             .map(|id| &sable_data.level_colliders[&(id as LevelColliderID)]);
         let center_of_mass_1 = collider_info.map_or(DVec3::ZERO, |b| b.center_of_mass.unwrap());
+        let scale_1 = collider_info.map_or(1.0, |b| b.scale);
 
-        let mut local_aabb = g2.compute_aabb(pos12);
+        // in blocks of the level collider
+        let local_aabb = g2.compute_aabb(pos12);
+        let mut local_aabb = Aabb::new(local_aabb.mins / scale_1, local_aabb.maxs / scale_1);
+        let block_prediction = prediction / scale_1;
 
         let margin: Real = 0.1;
-        local_aabb.maxs += Vec3::splat(prediction + margin);
-        local_aabb.mins -= Vec3::splat(prediction + margin);
-        let local_aabb =
-            Self::adjust_aabb_for_body(local_aabb, collider_info, center_of_mass_1, prediction);
+        local_aabb.maxs += Vec3::splat(block_prediction + margin);
+        local_aabb.mins -= Vec3::splat(block_prediction + margin);
+        let local_aabb = Self::adjust_aabb_for_body(
+            local_aabb,
+            collider_info,
+            center_of_mass_1,
+            block_prediction,
+        );
         let (local_min, local_max) =
-            Self::calculate_local_bounds(local_aabb, center_of_mass_1, prediction);
+            Self::calculate_local_bounds(local_aabb, center_of_mass_1, block_prediction);
 
         let mut manifold_index = 0;
 
@@ -325,13 +333,14 @@ impl SableDispatcher {
                         ) + DVec3::new(x as f64, y as f64, z as f64)
                             - center_of_mass_1;
                         let center =
-                            Vec3::new(center.x as Real, center.y as Real, center.z as Real);
+                            Vec3::new(center.x as Real, center.y as Real, center.z as Real)
+                                * scale_1;
 
                         let half_extents = Vec3::new(
                             (max_x - min_x) / 2.0,
                             (max_y - min_y) / 2.0,
                             (max_z - min_z) / 2.0,
-                        );
+                        ) * scale_1;
 
                         // Translate to match the center of the current block
                         let mut block_isometry = *pos12;
@@ -447,6 +456,8 @@ impl SableDispatcher {
         let collider_info_2 = &sable_data.level_colliders[&(g2.id.unwrap() as LevelColliderID)];
         let center_of_mass_1 = collider_info_1.map_or(DVec3::ZERO, |b| b.center_of_mass.unwrap());
         let center_of_mass_2 = collider_info_2.center_of_mass.unwrap();
+        let scale_1 = collider_info_1.map_or(1.0, |b| b.scale);
+        let scale_2 = collider_info_2.scale;
 
         let chunk_access_1: &dyn ChunkAccess = if let Some(info) = collider_info_1
             && info.has_own_chunks()
@@ -520,13 +531,14 @@ impl SableDispatcher {
                     ((min_z + max_z) / 2.0) as f64,
                 ) + DVec3::new(static_x as f64, static_y as f64, static_z as f64)
                     - center_of_mass_1;
-                let center = Vec3::new(center.x as Real, center.y as Real, center.z as Real);
+                let center =
+                    Vec3::new(center.x as Real, center.y as Real, center.z as Real) * scale_1;
 
                 let half_extents = Vec3::new(
                     (max_x - min_x) / 2.0,
                     (max_y - min_y) / 2.0,
                     (max_z - min_z) / 2.0,
-                );
+                ) * scale_1;
 
                 // Translate to match the center of the current block
                 let mut block_isometry = *pos12;
@@ -583,13 +595,13 @@ impl SableDispatcher {
                         other_center.x as Real,
                         other_center.y as Real,
                         other_center.z as Real,
-                    );
+                    ) * scale_2;
 
                     let other_half_extents = Vec3::new(
                         (other_max_x - other_min_x) / 2.0,
                         (other_max_y - other_min_y) / 2.0,
                         (other_max_z - other_min_z) / 2.0,
-                    );
+                    ) * scale_2;
 
                     // combine block isometries
                     let mut combined_block_isometry = block_isometry;
@@ -765,12 +777,16 @@ fn is_interior_collision<ManifoldData: Default + Clone, ContactData: Default + C
 ) -> bool {
     let physics_state = crate::get_physics_state();
 
+    // the points and centers are in world units, the blocks they're looked up in are not
+    let scale_1 = collider_info_1.map_or(1.0, |b| b.scale) as f64;
+    let scale_2 = collider_info_2.scale as f64;
+
     manifold.points.retain(|point| {
         if collider_info_1.is_none()
             || (collider_info_1.unwrap().local_bounds_min.unwrap()
                 != collider_info_1.unwrap().local_bounds_max.unwrap())
         {
-            let world_p1 = (point.local_p1 * 0.997 + center).as_dvec3() + center_of_mass_1;
+            let world_p1 = (point.local_p1 * 0.997 + center).as_dvec3() / scale_1 + center_of_mass_1;
             let normal1 = manifold.local_n1.as_dvec3();
 
             let displaced_p1 = world_p1 + normal1 * 0.01;
@@ -786,6 +802,7 @@ fn is_interior_collision<ManifoldData: Default + Clone, ContactData: Default + C
             // we have to "pull in the points" a tiny bit incase they're outside of the block slightly off-normal
             let world_p2 = (point.local_p2 * INTERIOR_COLLISION_SCALE_FACTOR + other_center)
                 .as_dvec3()
+                / scale_2
                 + center_of_mass_2;
 
             let displaced_p2 = world_p2 + normal2 * INTERIOR_COLLISION_CHECK_DISTANCE;

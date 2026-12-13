@@ -153,6 +153,21 @@ public abstract class SubLevel implements SubLevelAccess {
     }
 
     /**
+     * The uniform size of one block of this sub-level in the world, {@code 1.0} unless the pose was given another scale.
+     * <br>
+     * Positions in the plot, the center of mass included, are always in blocks of the plot. Velocities, torques and the
+     * inertia tensor are in world units. The mass doesn't depend on the scale.
+     * <br>
+     * The physics only support uniform scales, so this is the x component of {@link Pose3dc#scale()}. It has to be set
+     * on the pose the sub-level is allocated with.
+     *
+     * @return the scale of this sub-level
+     */
+    public double getScale() {
+        return this.pose.scale().x();
+    }
+
+    /**
      * @return the pose of this sub-level from the previous tick
      */
     @Override

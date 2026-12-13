@@ -100,7 +100,7 @@ public class ForceTotal {
      */
     public void applyImpulseAtPoint(final MassData massTracker, final Vector3dc position, final Vector3dc force) {
         this.localForce.add(force);
-        position.sub(massTracker.getCenterOfMass(), this.temp);
+        position.sub(massTracker.getCenterOfMass(), this.temp).mul(massTracker.getScale());
         this.localTorque.add(this.temp.cross(force));
     }
 

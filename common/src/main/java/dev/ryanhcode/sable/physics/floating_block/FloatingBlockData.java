@@ -50,7 +50,7 @@ public class FloatingBlockData {
     public void computePressureScale(SubLevel subLevel)
     {
         subLevel.logicalPose().orientation().transform(weightedPosition, positionTemp);
-        subLevel.logicalPose().position().fma(1 / totalScale, positionTemp, positionTemp);
+        subLevel.logicalPose().position().fma(subLevel.getScale() / totalScale, positionTemp, positionTemp);
         latestPressureScale = DimensionPhysicsData.getAirPressure(subLevel.getLevel(), positionTemp);
     }
 }

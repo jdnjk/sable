@@ -26,7 +26,7 @@ public class TamableAnimalMixin {
 		if(subLevel != null) {
 			final BlockPos pos = BlockPos.containing(subLevel.logicalPose().transformPositionInverse(Vec3.atCenterOf(blockPos)));
 			if (original.call(instance, pos)) {
-				final double dot = subLevel.logicalPose().transformNormal(new Vector3d(0, 1, 0)).dot(OrientedBoundingBox3d.UNIT_Y);
+				final double dot = subLevel.logicalPose().orientation().transform(new Vector3d(0, 1, 0)).dot(OrientedBoundingBox3d.UNIT_Y);
 
 				if (dot > 0.85) {
 					return true;

@@ -6,7 +6,7 @@ use crate::{
 use marten::Real;
 use rapier3d::dynamics::RigidBody;
 use rapier3d::geometry::Aabb;
-use rapier3d::glamx::{DVec3, IVec3};
+use rapier3d::glamx::IVec3;
 use rapier3d::math::Vec3;
 use rapier3d::prelude::RigidBodyVelocity;
 
@@ -28,10 +28,6 @@ pub fn compute_buoyancy(scene: &PhysicsScene) {
             panic!("No body with given handle!");
         };
 
-        let Some(center_of_mass) = info.center_of_mass else {
-            panic!("No center of mass for body!");
-        };
-
         let Some(local_bounds_min) = info.local_bounds_min else {
             panic!("No local bounds for body!");
         };
@@ -51,10 +47,13 @@ pub fn compute_buoyancy(scene: &PhysicsScene) {
         );
         let vels: RigidBodyVelocity<Real> = *body.vels();
 
+        // the mass of a sub-level doesn't depend on its scale, so every block has to displace as much as a full-sized one
+        let scale = info.scale;
+        let displacement = 1.0 / (scale * scale * scale);
+
         let complex = (local_bounds_max - local_bounds_min).element_sum() < 10;
         for (static_pos, dynamic_pos) in pairs.iter() {
-            let local_pos = dynamic_pos.as_dvec3() + 0.5;
-            let local_pos = (local_pos - center_of_mass).as_vec3();
+            let local_pos = info.plot_to_body(dynamic_pos.as_dvec3() + 0.5).as_vec3();
 
             if complex {
                 for i in 0..8 {
@@ -62,14 +61,28 @@ pub fn compute_buoyancy(scene: &PhysicsScene) {
                     let y = ((i >> 1) & 1) * 2 - 1;
                     let z = ((i >> 2) & 1) * 2 - 1;
                     let local_pos = Vec3::new(
-                        local_pos.x + x as Real * 0.25,
-                        local_pos.y + y as Real * 0.25,
-                        local_pos.z + z as Real * 0.25,
+                        local_pos.x + x as Real * 0.25 * scale,
+                        local_pos.y + y as Real * 0.25 * scale,
+                        local_pos.z + z as Real * 0.25 * scale,
                     );
-                    do_drag(body, &vels, static_pos, &local_pos, 0.25, 1.0);
+                    do_drag(
+                        body,
+                        &vels,
+                        static_pos,
+                        &local_pos,
+                        0.25 * scale,
+                        displacement,
+                    );
                 }
             } else {
-                do_drag(body, &vels, static_pos, &local_pos, 0.5, 1.0);
+                do_drag(
+                    body,
+                    &vels,
+                    static_pos,
+                    &local_pos,
+                    0.5 * scale,
+                    displacement,
+                );
             }
         }
         for (static_pos, dynamic_pos) in pairs.iter() {
@@ -98,16 +111,7 @@ pub fn compute_buoyancy(scene: &PhysicsScene) {
                 continue;
             };
 
-            let local_pos = DVec3::new(
-                dynamic_pos.x as f64 + 0.5,
-                dynamic_pos.y as f64 + 0.5,
-                dynamic_pos.z as f64 + 0.5,
-            );
-            let local_pos = Vec3::new(
-                (local_pos.x - center_of_mass.x) as Real,
-                (local_pos.y - center_of_mass.y) as Real,
-                (local_pos.z - center_of_mass.z) as Real,
-            );
+            let local_pos = info.plot_to_body(dynamic_pos.as_dvec3() + 0.5).as_vec3();
             let complex = (local_bounds_max - local_bounds_min).element_sum() < 10;
             if complex {
                 for i in 0..8 {
@@ -115,16 +119,16 @@ pub fn compute_buoyancy(scene: &PhysicsScene) {
                     let y = ((i >> 1) & 1) * 2 - 1;
                     let z = ((i >> 2) & 1) * 2 - 1;
                     let local_pos = Vec3::new(
-                        local_pos.x + x as Real * 0.25,
-                        local_pos.y + y as Real * 0.25,
-                        local_pos.z + z as Real * 0.25,
+                        local_pos.x + x as Real * 0.25 * scale,
+                        local_pos.y + y as Real * 0.25 * scale,
+                        local_pos.z + z as Real * 0.25 * scale,
                     );
                     do_float(
                         body,
                         static_pos,
                         &local_pos,
-                        0.25,
-                        voxel_collider_data.volume,
+                        0.25 * scale,
+                        voxel_collider_data.volume * displacement,
                     );
                 }
             } else {
@@ -132,8 +136,8 @@ pub fn compute_buoyancy(scene: &PhysicsScene) {
                     body,
                     static_pos,
                     &local_pos,
-                    0.5,
-                    voxel_collider_data.volume,
+                    0.5 * scale,
+                    voxel_collider_data.volume * displacement,
                 );
             }
         }

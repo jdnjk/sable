@@ -33,6 +33,14 @@ public interface MassData {
     @Nullable
     Vector3dc getCenterOfMass();
 
+    /**
+     * @return the size of one block of the body in the world. The center of mass is in blocks, everything else is in
+     * world units
+     */
+    default double getScale() {
+        return 1.0;
+    }
+
     default boolean isInvalid() {
         return this.getMass() <= 0.0 || this.getCenterOfMass() == null;
     }
@@ -43,7 +51,7 @@ public interface MassData {
      * @return the normal mass, or effective mass at the plot position and direction
      */
     default double getInverseNormalMass(final Vector3dc position, final Vector3dc direction) {
-        final Vector3d comLocalPos = position.sub(this.getCenterOfMass(), new Vector3d());
+        final Vector3d comLocalPos = position.sub(this.getCenterOfMass(), new Vector3d()).mul(this.getScale());
         final Vector3d normalizedDirection = direction.normalize(new Vector3d());
         final Vector3d cross = comLocalPos.cross(normalizedDirection, new Vector3d());
 

@@ -197,6 +197,11 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
         final int id = Rapier3D.getID(subLevel);
         Rapier3D.createSubLevel(this.scene.handle(), id, new double[]{pos.x(), pos.y(), pos.z(), rot.x(), rot.y(), rot.z(), rot.w()});
 
+        final double scale = subLevel.getScale();
+        if (scale != 1.0) {
+            Rapier3D.setScale(this.scene.handle(), id, scale);
+        }
+
         subLevel.updateMergedMassData(1.0f);
         final Vector3dc centerOfMass = subLevel.getMassTracker().getCenterOfMass();
 
@@ -241,6 +246,9 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
         final double[] pose = {pos.x(), pos.y(), pos.z(), rot.x(), rot.y(), rot.z(), rot.w()};
 
         Rapier3D.createKinematicContraption(this.scene.handle(), mountId, id, pose);
+        if (mountSubLevel != null && mountSubLevel.getScale() != 1.0) {
+            Rapier3D.setScale(this.scene.handle(), id, mountSubLevel.getScale());
+        }
 
         // collect chunks
         record UploadingContraptionChunk(int[] data) {
@@ -452,7 +460,8 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
         this.assertBodyValid(body);
 
         final Vector3dc centerOfMass = body.getMassTracker().getCenterOfMass();
-        Rapier3D.applyForce(this.scene.handle(), Rapier3D.getID(body), position.x() - centerOfMass.x(), position.y() - centerOfMass.y(), position.z() - centerOfMass.z(), force.x(), force.y(), force.z(), true);
+        final double scale = body.getMassTracker().getScale();
+        Rapier3D.applyForce(this.scene.handle(), Rapier3D.getID(body), (position.x() - centerOfMass.x()) * scale, (position.y() - centerOfMass.y()) * scale, (position.z() - centerOfMass.z()) * scale, force.x(), force.y(), force.z(), true);
     }
 
     /**
@@ -608,7 +617,10 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
         rot.transformInverse(linVel);
         rot.transformInverse(angVel);
 
-        pos.sub(parentCenterOfMass);
+        // the collider is attached to the rigid body of its parent, which is in world units
+        final double scale = mountSubLevel != null ? mountSubLevel.getScale() : 1.0;
+        pos.sub(parentCenterOfMass).mul(scale);
+        linVel.mul(scale);
 
         if (
                 pos.distanceSquared(trackedContraption.lastUploadedPosition()) > DISTANCE_THRESHOLD * DISTANCE_THRESHOLD ||
@@ -661,6 +673,10 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
             final ServerSubLevel subLevelA = this.activeSubLevels.get(idA);
             final ServerSubLevel subLevelB = this.activeSubLevels.get(idB);
 
+            // the points are in world units, back to blocks to look them up in the plots
+            if (subLevelA != null) localPointA.div(subLevelA.getScale());
+            if (subLevelB != null) localPointB.div(subLevelB.getScale());
+
             final double minMass = Math.min(subLevelA != null ? subLevelA.getMassTracker().getMass() : Double.MAX_VALUE, subLevelB != null ? subLevelB.getMassTracker().getMass() : Double.MAX_VALUE);
 
             if (forceAmount > 25.0 * minMass) {
@@ -700,12 +716,12 @@ public class RapierPhysicsPipeline implements PhysicsPipeline {
 
                 if (subLevelA != null) {
                     final Pose3d pose = subLevelA.logicalPose();
-                    pose.orientation().transform(globalPointA).add(pose.position());
+                    pose.orientation().transform(globalPointA.mul(subLevelA.getScale())).add(pose.position());
                 }
 
                 if (subLevelB != null) {
                     final Pose3d pose = subLevelB.logicalPose();
-                    pose.orientation().transform(globalPointB).add(pose.position());
+                    pose.orientation().transform(globalPointB.mul(subLevelB.getScale())).add(pose.position());
                 }
 
                 final BlockState state = stateB;

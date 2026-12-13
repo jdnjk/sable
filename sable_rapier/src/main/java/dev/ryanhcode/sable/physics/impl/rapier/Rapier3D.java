@@ -206,6 +206,16 @@ public final class Rapier3D {
     static native void setCenterOfMass(final long sceneHandle, int id, double x, double y, double z);
 
     /**
+     * Sets the uniform scale of a sub-level or kinematic contraption.
+     * Must only be called for scales other than {@code 1.0}, natives built before scaling don't have it.
+     *
+     * @param sceneHandle the scene handle
+     * @param id          the body id
+     * @param scale       the size of one block of the body in the world [m]
+     */
+    static native void setScale(final long sceneHandle, int id, double scale);
+
+    /**
      * Sets the local block bounds of an object.
      *
      * @param id   the object ID

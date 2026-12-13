@@ -141,7 +141,7 @@ public class SubLevelEntityShadowRenderer {
                         continue;
                     }
 
-                    if (renderPose.transformNormal(JOMLConversion.atLowerCornerOf(direction.getUnitVec3i(), NORMAL)).dot(upDir) < 0.6) {
+                    if (renderPose.orientation().transform(JOMLConversion.atLowerCornerOf(direction.getUnitVec3i(), NORMAL)).dot(upDir) < 0.6) {
                         continue;
                     }
 

@@ -304,7 +304,7 @@ public class SubLevelEntityCollision {
                                     block.getY() + center.y,
                                     block.getZ() + center.z);
                             subLevelPose.transformPosition(cubeOBB.getPosition());
-                            box.size(cubeOBB.getDimensions());
+                            box.size(cubeOBB.getDimensions()).mul(subLevelPose.scale());
 
                             OrientedBoundingBox3d.sat(entityBoundsOBB, cubeOBB, mtv);
 
@@ -566,7 +566,7 @@ public class SubLevelEntityCollision {
             globalBoundingBox.transform(new Matrix4d().rotate(testOBB.getOrientation()));
             globalBoundingBox.move(testPosition.x, testPosition.y, testPosition.z);
             globalBoundingBox.transformInverse(subLevelPose);
-            globalBoundingBox.expandTo(new BoundingBox3d(globalBoundingBox).move(sweep.x, sweep.y, sweep.z));
+            globalBoundingBox.expandTo(new BoundingBox3d(globalBoundingBox).move(sweep.x / subLevelPose.scale().x(), sweep.y / subLevelPose.scale().y(), sweep.z / subLevelPose.scale().z()));
 
             final Iterable<BlockPos> blocks = BlockPos.betweenClosed(new BlockPos.MutableBlockPos(globalBoundingBox.minX, globalBoundingBox.minY - 1, globalBoundingBox.minZ), new BlockPos.MutableBlockPos(globalBoundingBox.maxX, globalBoundingBox.maxY, globalBoundingBox.maxZ));
             if (shouldStopStepUp(accel, sink, subLevelPose, blocks, testOBB, cubeOBB)) {
@@ -610,7 +610,7 @@ public class SubLevelEntityCollision {
                         block.getY() + center.y,
                         block.getZ() + center.z);
                 subLevelPose.transformPosition(cubeOBB.getPosition());
-                box.size(cubeOBB.getDimensions());
+                box.size(cubeOBB.getDimensions()).mul(subLevelPose.scale());
 
                 final OrientedBoundingBox3d.SweepResult sweepResult = OrientedBoundingBox3d.sweep(entityBoundsOBB, cubeOBB, sweep, new OrientedBoundingBox3d.SweepResult());
 
@@ -652,7 +652,7 @@ public class SubLevelEntityCollision {
                         block.getY() + center.y,
                         block.getZ() + center.z);
                 subLevelPose.transformPosition(cubeOBB.getPosition());
-                box.size(cubeOBB.getDimensions());
+                box.size(cubeOBB.getDimensions()).mul(subLevelPose.scale());
 
                 OrientedBoundingBox3d.sat(entityBoundsOBB, cubeOBB, mtv);
 

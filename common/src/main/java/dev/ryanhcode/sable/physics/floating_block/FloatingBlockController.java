@@ -51,7 +51,7 @@ public class FloatingBlockController {
             container.positionOffset.sub(lastPosition, container.velocity);
             SableMathUtils.getAngularVelocity(lastOrientation, container.rotationOffset, container.angularVelocity);
 
-            container.velocity.mul(20.0);
+            container.velocity.mul(20.0 * this.subLevel.getScale());
             container.angularVelocity.mul(20.0);
 
             container.positionOffset.sub(this.subLevel.getMassTracker().getCenterOfMass());
@@ -237,12 +237,13 @@ public class FloatingBlockController {
     }
 
     private void recordForce(final FloatingClusterContainer container, final FloatingBlockCluster cluster, final QueuedForceGroup forceGroup, final Vector3d force) {
-        forceGroup.recordPointForce(this.getTrueWeightedClusterPosition(container, cluster, new Vector3d()).div(cluster.getBlockData().totalScale).add(this.subLevel.getMassTracker().getCenterOfMass()), force);
+        forceGroup.recordPointForce(this.getTrueWeightedClusterPosition(container, cluster, new Vector3d()).div(cluster.getBlockData().totalScale * this.subLevel.getScale()).add(this.subLevel.getMassTracker().getCenterOfMass()), force);
     }
 
     private Vector3d getTrueWeightedClusterPosition(final FloatingClusterContainer container, final FloatingBlockCluster cluster, final Vector3d pos) {
         container.rotationOffset.transform(cluster.getBlockData().weightedPosition, pos);
-        return pos.fma(cluster.getBlockData().totalScale, container.positionOffset);
+        // from blocks to world units, like the velocities and torques it's used with
+        return pos.fma(cluster.getBlockData().totalScale, container.positionOffset).mul(this.subLevel.getScale());
     }
 
     private static final Matrix3d containerRotation = new Matrix3d();
@@ -262,6 +263,7 @@ public class FloatingBlockController {
 
     private void applyFriction(final FloatingClusterContainer container, final FloatingBlockCluster cluster, final Vector3dc localGravity, final Vector3dc linearVelocity, final Vector3dc angularVelocity, final Vector3d frictionForce, final Vector3d frictionTorque) {
 
+        final double scale = this.subLevel.getScale();
         double frictionScale = 1;
         if (cluster.getMaterial().scaleWithGravity())
             frictionScale = localGravity.length();
@@ -275,7 +277,7 @@ public class FloatingBlockController {
         totalAngularVelocity.set(angularVelocity).add(container.angularVelocity);
         this.getTrueWeightedClusterPosition(container, cluster, clusterCenter).div(cluster.getBlockData().totalScale);
 
-        cluster.getBlockData().outerProduct.scale(1 / cluster.getBlockData().totalScale, averagePositionMatrix);
+        cluster.getBlockData().outerProduct.scale(scale * scale / cluster.getBlockData().totalScale, averagePositionMatrix);
 
         //rotate averagePositionMatrix by container.rotationOffset
         container.rotationOffset.get(containerRotation);
@@ -290,7 +292,7 @@ public class FloatingBlockController {
 
         //velocity of the center of lift in local space
         angularVelocity.cross(clusterCenter, meanVelocity);
-        container.rotationOffset.transform(cluster.getBlockData().weightedPosition, rotatedPos).div(cluster.getBlockData().totalScale);
+        container.rotationOffset.transform(cluster.getBlockData().weightedPosition, rotatedPos).mul(scale / cluster.getBlockData().totalScale);
         final Vector3d extraContainerVelocity = container.angularVelocity.cross(rotatedPos, rotatedPos);
         meanVelocity.add(linearVelocity).add(container.velocity).add(extraContainerVelocity);
 

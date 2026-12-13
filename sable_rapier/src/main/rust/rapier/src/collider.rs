@@ -14,6 +14,8 @@ pub struct LevelCollider {
     pub id: Option<LevelColliderID>,
     pub is_static: bool,
     pub cached_aabb: Option<Aabb>,
+    /// The size of one block of this collider in the world, see [`ActiveLevelColliderInfo::scale`]
+    pub block_size: Real,
 }
 
 impl LevelCollider {
@@ -23,6 +25,7 @@ impl LevelCollider {
             id,
             is_static,
             cached_aabb: None,
+            block_size: 1.0,
         }
     }
 
@@ -31,10 +34,11 @@ impl LevelCollider {
     }
 }
 
-pub fn compute_local_aabb_from_bounds(min: IVec3, max: IVec3, com: DVec3) -> Aabb {
+pub fn compute_local_aabb_from_bounds(min: IVec3, max: IVec3, com: DVec3, scale: Real) -> Aabb {
+    let scale = scale as f64;
     Aabb::new(
-        (min.as_dvec3() - com).as_vec3(),
-        (max.as_dvec3() + 1.0 - com).as_vec3(),
+        ((min.as_dvec3() - com) * scale).as_vec3(),
+        ((max.as_dvec3() + 1.0 - com) * scale).as_vec3(),
     )
 }
 
@@ -47,11 +51,12 @@ pub fn update_collider_aabb(sim: &mut SimulationSceneData, info: &ActiveLevelCol
         return;
     };
 
-    let new_aabb = compute_local_aabb_from_bounds(min, max, com);
+    let new_aabb = compute_local_aabb_from_bounds(min, max, com, info.scale);
     let collider = sim.collider_set.get_mut(info.collider).unwrap();
     let existing = *collider.shape().as_shape::<LevelCollider>().unwrap();
     collider.set_shape(SharedShape::new(LevelCollider {
         cached_aabb: Some(new_aabb),
+        block_size: info.scale,
         ..existing
     }));
 }
@@ -131,7 +136,7 @@ impl Shape for LevelCollider {
     }
 
     fn ccd_thickness(&self) -> Real {
-        0.25
+        0.25 * self.block_size
     }
 
     fn ccd_angular_thickness(&self) -> Real {

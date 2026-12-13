@@ -113,7 +113,7 @@ public class SablePhysicsCommands {
         for (final ServerSubLevel subLevel : subLevels) {
             Vec3 subLevelImpulse = impulse;
             if (global) {
-                subLevelImpulse = subLevel.logicalPose().transformNormalInverse(subLevelImpulse);
+                subLevelImpulse = JOMLConversion.toMojang(subLevel.logicalPose().orientation().transformInverse(JOMLConversion.toJOML(subLevelImpulse)));
             }
 
             system.getPhysicsHandle(subLevel)
@@ -140,7 +140,7 @@ public class SablePhysicsCommands {
         for (final ServerSubLevel subLevel : subLevels) {
             Vec3 subLevelImpulse = impulse;
             if (global) {
-                subLevelImpulse = subLevel.logicalPose().transformNormalInverse(subLevelImpulse);
+                subLevelImpulse = JOMLConversion.toMojang(subLevel.logicalPose().orientation().transformInverse(JOMLConversion.toJOML(subLevelImpulse)));
             }
 
             system.getPhysicsHandle(subLevel)

@@ -22,6 +22,7 @@ fn setup_dummy_sable_handle_a() -> ActiveLevelColliderInfo {
         chunk_map: None,
         scene_id: 0,
         fake_velocities: None,
+        scale: 1.0,
     }
 }
 
@@ -39,6 +40,7 @@ fn setup_dummy_sable_handle_b() -> ActiveLevelColliderInfo {
         chunk_map: None,
         scene_id: 0,
         fake_velocities: None,
+        scale: 1.0,
     }
 }
 

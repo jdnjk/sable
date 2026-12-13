@@ -151,7 +151,7 @@ public interface BlockSubLevelLiftProvider {
         // VELO = inv transformed VELO
         pose.transformPosition(LIFT_POS, TEMP).sub(pose.position());
         LIFT_VELO.set(linearVelocity).add(angularVelocity.cross(TEMP, TEMP));
-        pose.transformNormalInverse(LIFT_VELO);
+        pose.orientation().transformInverse(LIFT_VELO);
 
         LIFT_FORCE.zero();
 
@@ -200,7 +200,7 @@ public interface BlockSubLevelLiftProvider {
 
         // why is this all negative of what it should be?
         linearImpulse.sub(LIFT_FORCE);
-        LIFT_POS.sub(subLevel.getMassTracker().getCenterOfMass(), TEMP);
+        LIFT_POS.sub(subLevel.getMassTracker().getCenterOfMass(), TEMP).mul(subLevel.getScale());
         angularImpulse.sub(TEMP.cross(LIFT_FORCE));
         resetVectors();
     }

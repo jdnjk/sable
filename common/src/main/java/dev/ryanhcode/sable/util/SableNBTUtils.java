@@ -18,6 +18,9 @@ public class SableNBTUtils {
         tag.put("position", writeVector3d(pose.position()));
         tag.put("orientation", writeQuaternion(pose.orientation()));
         tag.put("rotation_point", writeVector3d(pose.rotationPoint()));
+        if (pose.scale().x() != 1.0) {
+            tag.putDouble("scale", pose.scale().x());
+        }
 
         return tag;
     }
@@ -27,7 +30,7 @@ public class SableNBTUtils {
                 readVector3d(tag.getCompoundOrEmpty("position")),
                 readQuaternion(tag.getCompoundOrEmpty("orientation")),
                 readVector3d(tag.getCompoundOrEmpty("rotation_point")),
-                new Vector3d(1.0)
+                new Vector3d(tag.getDoubleOr("scale", 1.0))
         );
     }
 

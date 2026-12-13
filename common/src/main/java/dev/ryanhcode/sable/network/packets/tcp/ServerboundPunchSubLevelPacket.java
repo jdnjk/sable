@@ -95,7 +95,7 @@ public record ServerboundPunchSubLevelPacket(BlockPos punchedBlock, Vector3dc lo
 
         // If they're standing on a sub-level, move the direction into global space
         if (standingSubLevel != null) {
-            standingSubLevel.logicalPose().transformNormal(globalDirection);
+            standingSubLevel.logicalPose().orientation().transform(globalDirection);
         }
 
         final double attributeStrength = Objects.requireNonNull(player.getAttribute(SableAttributes.PUNCH_STRENGTH)).getValue();
@@ -117,7 +117,7 @@ public record ServerboundPunchSubLevelPacket(BlockPos punchedBlock, Vector3dc lo
 
                 final Pose3d pose = standingSubLevel.logicalPose();
                 final Vector3d localPosition = pose.transformPositionInverse(JOMLConversion.toJOML(player.position()));
-                final Vector3d localDirection = pose.transformNormalInverse(globalDirection);
+                final Vector3d localDirection = pose.orientation().transformInverse(globalDirection);
                 localDirection.negate(); // We're pushing the sub-level away
 
                 final double strengthScalar = computeStrengthScalar(standingSubLevel, localPosition, localDirection);
@@ -127,13 +127,13 @@ public record ServerboundPunchSubLevelPacket(BlockPos punchedBlock, Vector3dc lo
         } else {
             // Punching a sub-level
             final double strengthScalar;
-            final Vector3d localHitDirection = punchedSubLevel.logicalPose().transformNormalInverse(globalDirection, new Vector3d());
+            final Vector3d localHitDirection = punchedSubLevel.logicalPose().orientation().transformInverse(globalDirection, new Vector3d());
 
             if (standingSubLevel == null) {
                 strengthScalar = computeStrengthScalar(punchedSubLevel, localHitPosition, localHitDirection);
             } else {
                 final Vector3d localPosition = standingSubLevel.logicalPose().transformPositionInverse(JOMLConversion.toJOML(player.position()));
-                final Vector3d localDirection = standingSubLevel.logicalPose().transformNormalInverse(new Vector3d(globalDirection));
+                final Vector3d localDirection = standingSubLevel.logicalPose().orientation().transformInverse(new Vector3d(globalDirection));
 
                 final double standingStrength = computeStrengthScalar(standingSubLevel, localPosition, localDirection);
                 final double punchedSubLevelScale = computeStrengthScalar(punchedSubLevel, localHitPosition, localHitDirection);
