@@ -73,7 +73,8 @@ public class PhysicsBlockPropertiesDefinitionLoader extends SimpleJsonResourceRe
                 // The selector is not a tag, let's just get the block
                 final Block block = BuiltInRegistries.BLOCK.getValue(selector.id());
                 blocks.add(block);
-            } else {
+            } else if (BuiltInRegistries.BLOCK.keySet().stream().anyMatch(id -> id.getNamespace().equals(selector.id().getNamespace()))) {
+                // Blocks of mods that aren't installed (like the built-in definition for Create) are no mistake
                 Sable.LOGGER.error("Failed to apply tag physics properties. Unknown block: {}", selector.id());
             }
         }
