@@ -151,7 +151,12 @@ public abstract class SubLevelContainer {
      * Processes & follows through on queued sub-level removals
      */
     public void processSubLevelRemovals() {
-        for (final SubLevel subLevel : this.allSubLevels) {
+        // removing a sub-level shifts the ones after it, so the index only advances past those that stay.
+        // An iterator would skip the sub-level behind every removed one
+        int i = 0;
+        while (i < this.allSubLevels.size()) {
+            final SubLevel subLevel = this.allSubLevels.get(i);
+
             if (subLevel instanceof final ServerSubLevel serverSubLevel) {
                 if (!serverSubLevel.isRemoved() && serverSubLevel.getMassTracker().isInvalid()) {
                     serverSubLevel.getPlot().destroyAllBlocks();
@@ -163,6 +168,8 @@ public abstract class SubLevelContainer {
                 final LevelPlot plot = subLevel.getPlot();
                 final ChunkPos plotPos = plot.plotPos;
                 this.removeSubLevel(plotPos.x() - this.originX, plotPos.z() - this.originZ, SubLevelRemovalReason.REMOVED);
+            } else {
+                i++;
             }
         }
     }

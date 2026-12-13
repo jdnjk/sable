@@ -148,6 +148,8 @@ public class SubLevelHoldingChunkMap implements AutoCloseable {
         final Iterable<SubLevel> toUnloadIterator = container.queryIntersecting(bounds);
         final ObjectOpenHashSet<ServerSubLevel> toUnload = new ObjectOpenHashSet<>();
         for (final SubLevel subLevel : toUnloadIterator) {
+            // about to be deleted, nothing to save
+            if (subLevel.isRemoved()) continue;
             toUnload.add((ServerSubLevel) subLevel);
         }
 
@@ -207,6 +209,9 @@ public class SubLevelHoldingChunkMap implements AutoCloseable {
             Sable.LOGGER.info("Saving holding chunk-map");
         }
 
+        // Sub-levels can be marked for removal after the last tick, like when players leave while the server stops.
+        // Delete them now, they can't be saved and must not come back from their last save
+        this.container.processSubLevelRemovals();
         this.processChanges();
 
         for (final GlobalSavedSubLevelPointer deletion : this.queuedDeletion) {

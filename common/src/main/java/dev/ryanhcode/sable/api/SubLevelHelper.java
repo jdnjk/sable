@@ -140,7 +140,8 @@ public final class SubLevelHelper {
     }
 
     /**
-     * @return the chain of sub-levels that should load / unload with the given one
+     * @return the chain of sub-levels that should load / unload with the given one. Sub-levels that are marked for
+     * removal have no physics body anymore and are left out, they can't be saved
      */
     public static Collection<ServerSubLevel> getLoadingDependencyChain(final ServerSubLevel subLevel) {
         final ObjectOpenHashSet<ServerSubLevel> visited = new ObjectOpenHashSet<>();
@@ -160,7 +161,7 @@ public final class SubLevelHelper {
             for (final SubLevel neighbor : intersecting) {
                 final ServerSubLevel serverNeighbor = (ServerSubLevel) neighbor;
 
-                if (!visited.contains(serverNeighbor)) {
+                if (!serverNeighbor.isRemoved() && !visited.contains(serverNeighbor)) {
                     frontier.add(serverNeighbor);
                 }
             }
@@ -174,7 +175,7 @@ public final class SubLevelHelper {
                 for (final SubLevel dependency : loadingDependencies) {
                     final ServerSubLevel serverDependency = (ServerSubLevel) dependency;
 
-                    if (!visited.contains(serverDependency)) {
+                    if (!serverDependency.isRemoved() && !visited.contains(serverDependency)) {
                         frontier.add(serverDependency);
                     }
                 }
